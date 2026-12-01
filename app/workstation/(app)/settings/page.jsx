@@ -24,22 +24,31 @@ export default function SettingsPage() {
 
 function SettingsInner() {
   const searchParams = useSearchParams();
-  const initialTab = TABS.includes(searchParams.get("tab")) ? searchParams.get("tab") : "users";
-  const [tab, setTab] = useState(initialTab);
+  const requestedTab = searchParams.get("tab");
+  const [tab, setTab] = useState(requestedTab || "users");
   const { data: me, loading: meLoading } = useFetch("/api/auth/me");
 
   const canManageUsers = can(me, "users:manage");
+  const canViewUsers = can(me, "users:view");
   const canViewAudit = can(me, "audit:view");
+
+  // Operations / Site Manager reaches this page for its own profile only: the
+  // staff directory, the role matrix and the audit trail all stay out of the
+  // tab bar, and the APIs behind them refuse the role anyway.
+  const visibleTabs = TABS.filter((t) =>
+    t === "profile" || (t === "audit" ? canViewAudit : canViewUsers)
+  );
+  const activeTab = visibleTabs.includes(tab) ? tab : visibleTabs[0] || "profile";
 
   return (
     <div>
       <PageHeader title="Settings" subtitle="Users, roles, profile and audit trail" />
 
       <div className="flex flex-wrap gap-2 mb-4 border-b border-gray-200">
-        {TABS.map((t) => (
+        {visibleTabs.map((t) => (
           <button
             key={t}
-            className={`px-4 py-2 text-sm font-semibold border-b-2 -mb-px ${tab === t ? "border-forest-600 text-forest-700" : "border-transparent text-gray-500 hover:text-gray-700"}`}
+            className={`px-4 py-2 text-sm font-semibold border-b-2 -mb-px ${activeTab === t ? "border-forest-600 text-forest-700" : "border-transparent text-gray-500 hover:text-gray-700"}`}
             onClick={() => setTab(t)}
           >
             {t.charAt(0).toUpperCase() + t.slice(1)}
@@ -49,11 +58,11 @@ function SettingsInner() {
 
       {meLoading && !me ? (
         <LoadingBlock label="Loading session…" />
-      ) : tab === "users" ? (
+      ) : activeTab === "users" ? (
         <UsersTab canManage={canManageUsers} />
-      ) : tab === "roles" ? (
+      ) : activeTab === "roles" ? (
         <RolesTab />
-      ) : tab === "profile" ? (
+      ) : activeTab === "profile" ? (
         <ProfileTab me={me} />
       ) : canViewAudit ? (
         <AuditTab />

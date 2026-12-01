@@ -13,7 +13,7 @@ const QUICK_ACTIONS = [
   ["/workstation/inquiries?new=1", "📝", "Add Inquiry", "inquiries:manage"],
   ["/workstation/plots", "🗺️", "Update Plots", "plots:manage"],
   ["/workstation/communication", "✉️", "Send Message", "communication:manage"],
-  ["/workstation/reports", "📈", "Generate Report", null],
+  ["/workstation/reports", "📈", "Generate Report", "reports:view"],
 ];
 
 export default function WorkstationDashboard() {
@@ -25,12 +25,18 @@ export default function WorkstationDashboard() {
 
   const { stats, trend, myTasks, recentActivity, notifications } = data;
   const firstName = (user?.name || "").split(" ")[0];
+  // Operations / Site Manager gets a non-financial dashboard: the money cards,
+  // the sales trend and the member count are absent from the API response too,
+  // not merely unrendered — see app/api/dashboard/stats/route.js.
+  const seesMoney = can("finance:view");
+  const seesMembers = can("members:view");
+  const seesAudit = can("audit:view");
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={firstName ? `Welcome to the Workstation, ${firstName}` : "Welcome to the Workstation"}
-        subtitle="Overview of plots, members, finances and activity across The Mheza Trust."
+        subtitle={seesMoney ? "Overview of plots, members, finances and activity across The Mheza Trust." : "Overview of plots, site work and your tasks across The Mheza Trust."}
       />
 
       {/* Quick stats */}
@@ -39,14 +45,15 @@ export default function WorkstationDashboard() {
         <StatCard label="Available" value={stats.available} accent="forest" />
         <StatCard label="Reserved" value={stats.reserved} accent="amber" />
         <StatCard label="Sold" value={stats.sold} accent="red" />
-        <StatCard label="Members" value={stats.totalMembers} accent="trust" />
-        <StatCard label="Outstanding" value={zar(stats.outstanding)} sub="Member balances" accent="amber" />
-        <StatCard label="Monthly Revenue" value={zar(stats.monthlyRevenue)} accent="forest" />
+        {seesMembers && <StatCard label="Members" value={stats.totalMembers} accent="trust" />}
+        {seesMoney && <StatCard label="Outstanding" value={zar(stats.outstanding)} sub="Member balances" accent="amber" />}
+        {seesMoney && <StatCard label="Monthly Revenue" value={zar(stats.monthlyRevenue)} accent="forest" />}
         <StatCard label="Sales Progress" value={`${stats.progressPercent}%`} sub="Sold + reserved" accent="trust" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Sales trend */}
+        {seesMoney && (
         <div className="card p-5 lg:col-span-2">
           <h2 className="font-bold text-gray-900 mb-1">Sales Trend</h2>
           <p className="text-xs text-gray-500 mb-4">Payments collected per month (last 12 months)</p>
@@ -68,9 +75,10 @@ export default function WorkstationDashboard() {
             </ResponsiveContainer>
           </div>
         </div>
+        )}
 
         {/* Quick actions */}
-        <div className="card p-5">
+        <div className={`card p-5 ${seesMoney ? "" : "lg:col-span-3"}`}>
           <h2 className="font-bold text-gray-900 mb-4">Quick Actions</h2>
           <div className="grid grid-cols-2 gap-3">
             {QUICK_ACTIONS.filter(([, , , perm]) => !perm || can(perm)).map(([href, icon, label]) => (
@@ -96,7 +104,7 @@ export default function WorkstationDashboard() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* My tasks */}
-        <div className="card p-5">
+        <div className={`card p-5 ${seesAudit ? "" : "lg:col-span-2"}`}>
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-bold text-gray-900">My Tasks</h2>
             <Link href="/workstation/tasks" className="text-xs text-forest-700 font-semibold hover:underline">View all →</Link>
@@ -122,6 +130,7 @@ export default function WorkstationDashboard() {
         </div>
 
         {/* Recent activity */}
+        {seesAudit && (
         <div className="card p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-bold text-gray-900">Recent Activity</h2>
@@ -143,12 +152,13 @@ export default function WorkstationDashboard() {
             ))}
           </ul>
         </div>
+        )}
       </div>
 
       {/* Financial snapshot */}
       <div className="grid gap-4 md:grid-cols-3">
-        <StatCard label="Total Income (all time)" value={zar(stats.totalIncome)} accent="forest" />
-        <StatCard label="Total Expenses (all time)" value={zar(stats.totalExpenses)} accent="red" />
+        {seesMoney && <StatCard label="Total Income (all time)" value={zar(stats.totalIncome)} accent="forest" />}
+        {seesMoney && <StatCard label="Total Expenses (all time)" value={zar(stats.totalExpenses)} accent="red" />}
         <StatCard label="New Inquiries" value={stats.newInquiries} sub="Awaiting first contact" accent="trust" />
       </div>
     </div>

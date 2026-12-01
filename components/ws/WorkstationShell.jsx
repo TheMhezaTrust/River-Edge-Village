@@ -26,7 +26,10 @@ const NAV = [
   { href: "/workstation/analytics", label: "Traffic Analytics", icon: "🌐", perm: null, restricted: true },
   { href: "/workstation/content", label: "Website Content", icon: "📝", perm: "content:view" },
   { href: "/workstation/gallery", label: "Photo Gallery", icon: "🖼️", perm: "gallery:view" },
-  { href: "/workstation/settings", label: "Settings", icon: "⚙️", perm: null },
+  // Settings carries the staff directory and the audit trail, so the tab is gated
+  // on users:view rather than being open to everybody: Operations / Site Manager
+  // reaches the page only through the user menu, for its own profile tab.
+  { href: "/workstation/settings", label: "Settings", icon: "⚙️", perm: "users:view" },
 ];
 
 export default function WorkstationShell({ user, children }) {

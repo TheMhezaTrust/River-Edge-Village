@@ -3,6 +3,7 @@ import { jwtVerify } from "jose";
 
 const STAFF_COOKIE = "mheza_staff";
 const VIEW963_OWNER = "VIEW963_OWNER";
+const PLOTS = "PLOTS";
 
 // The software owner's role audits the Trust's records and writes only to its own
 // module. Nearly every write route already refuses it through guard() in lib/auth.js,
@@ -27,10 +28,46 @@ function isPublicTelemetry(pathname) {
   return pathname === "/api/chat" || pathname === "/api/track";
 }
 
+// Operations / Site Manager (POPIA). Member personal information and the Trust's
+// financial records must be unreachable for this role, not just unlinked: the role
+// holds none of the relevant :view permissions (lib/roles.js), so every route guard
+// already refuses it, and the two lists below stop a direct URL or a future
+// unguarded route from leaking the same data. Settings stays reachable because it
+// doubles as the profile page where a user changes their own password; everything
+// beyond the profile tab inside it is permission-gated in the page.
+const PLOTS_PAGES = [
+  "/workstation/plots",
+  "/workstation/site-reports",
+  "/workstation/support",
+  "/workstation/tasks",
+  "/workstation/settings",
+];
+
+function plotsPageAllowed(pathname) {
+  if (pathname === "/workstation") return true;
+  return PLOTS_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
+const PLOTS_BLOCKED_API = [
+  "/api/members",
+  "/api/finance",
+  "/api/payments",
+  "/api/documents",
+  "/api/member-documents",
+  "/api/reports",
+  "/api/inquiries",
+  "/api/admin",
+];
+
+function plotsApiBlocked(pathname) {
+  return PLOTS_BLOCKED_API.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
 export async function middleware(req) {
-  if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") {
-    return NextResponse.next();
-  }
+  const { pathname } = req.nextUrl;
+  const isApi = pathname.startsWith("/api/");
+  const isWorkstation = pathname.startsWith("/workstation/");
+  if (!isApi && !isWorkstation) return NextResponse.next();
 
   const token = req.cookies.get(STAFF_COOKIE)?.value;
   if (!token) return NextResponse.next();
@@ -48,9 +85,21 @@ export async function middleware(req) {
     return NextResponse.next();
   }
 
-  if (role !== VIEW963_OWNER) return NextResponse.next();
+  if (role === PLOTS) {
+    if (isWorkstation && !plotsPageAllowed(pathname)) {
+      return NextResponse.redirect(new URL("/workstation", req.url));
+    }
+    if (isApi && plotsApiBlocked(pathname)) {
+      return NextResponse.json(
+        { error: "Your role does not have access to member or financial records." },
+        { status: 403 },
+      );
+    }
+    return NextResponse.next();
+  }
 
-  const { pathname } = req.nextUrl;
+  const isWrite = req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS";
+  if (!isWrite || role !== VIEW963_OWNER) return NextResponse.next();
   if (isOwnerWrite(pathname) || isOwnSession(pathname) || isPublicTelemetry(pathname)) return NextResponse.next();
 
   return NextResponse.json(
@@ -59,4 +108,4 @@ export async function middleware(req) {
   );
 }
 
-export const config = { matcher: ["/api/:path*"] };
+export const config = { matcher: ["/api/:path*", "/workstation/:path*"] };

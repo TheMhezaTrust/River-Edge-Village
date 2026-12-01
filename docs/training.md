@@ -5,10 +5,10 @@
 **Goal:** every staff member can sign in, understand their role's scope, and navigate the workstation.
 
 1. Sign in at `/login` (choose **Administrator / Staff**) or go directly to `/workstation` with your issued credentials. Change your password immediately (Settings → Profile).
-2. Tour the sidebar. Most modules are visible to every staff role; three are not — **Traffic Analytics** and the **Ad Manager** (Main Administrator / Software Owner) and **Site Reports** (Administrators and Operations / Site Managers).
+2. Tour the sidebar. Most modules are visible to every staff role; three are not — **Traffic Analytics** and the **Ad Manager** (Main Administrator / Software Owner) and **Site Reports** (Administrators and Operations / Site Managers). Operations / Site Manager is the mirror image: its sidebar holds only Dashboard, Plots, Site Reports, Support Inbox and Tasks.
 3. Understand the permission model:
-   - You can **view almost everything**; what you can **change** depends on your role — Administrator (everything, including staff accounts), Finance Admin (the formal books: jars, expenses, period locking, adjustments, distributions, opening balances), Finance & Member Records (finances, payroll, members, inquiries, plot records, documents, communications) or Operations / Site Manager (**read-only everywhere** — the two things they can write are a Site Report and a reply to a *Plot Sales & Viewing* support ticket routed to them). Read-only pages say so with an amber banner and show no edit buttons.
-   - Every create/update/delete is written to the audit log, which every role can read at Settings → Audit.
+   - What you can **view** and what you can **change** both depend on your role — Administrator (everything, including staff accounts), Finance Admin (the formal books: jars, expenses, period locking, adjustments, distributions, opening balances), Finance & Member Records (finances, payroll, members, inquiries, plot records, documents, communications) or Operations / Site Manager (**the one role that cannot view everything**: a non-financial dashboard, read-only Plots, Site Reports, Support Inbox and Tasks — Members and Finance are closed to it, and the two things it can write are a Site Report and a reply to a *Plot Sales & Viewing* support ticket routed to it). Read-only pages say so with an amber banner and show no edit buttons.
+   - Every create/update/delete is written to the audit log, which every role with audit access (all except Operations / Site Manager) can read at Settings → Audit.
 4. Dashboard walkthrough: stats, sales trend, quick actions, notifications bell, your tasks.
 
 **Exercise:** log in, locate your assigned tasks, mark one notification as read.
@@ -51,7 +51,7 @@
 
 ## Session 4: Compliance & Departments (45 min — Administrator; others attend to understand the record)
 
-Only the Administrator can change department records and follow-up dates; Finance & Member Records and Operations / Site Managers can read them and should report any interaction to the Administrator the same day.
+Only the Administrator can change department records and follow-up dates; Finance & Member Records can read them. Operations / Site Managers no longer open Departments at all — report any interaction with a government department to the Administrator the same day so it is captured.
 
 **Goal:** keep the approvals record complete and current.
 
