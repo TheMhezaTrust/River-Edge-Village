@@ -31,6 +31,9 @@ export default function WorkstationDashboard() {
   const seesMoney = can("finance:view");
   const seesMembers = can("members:view");
   const seesAudit = can("audit:view");
+  // Every shortcut targets a module this role cannot write, so the whole block is
+  // skipped rather than rendering an empty "Quick Actions" heading.
+  const quickActions = QUICK_ACTIONS.filter(([, , , perm]) => !perm || can(perm));
 
   return (
     <div className="space-y-6">
@@ -79,17 +82,21 @@ export default function WorkstationDashboard() {
 
         {/* Quick actions */}
         <div className={`card p-5 ${seesMoney ? "" : "lg:col-span-3"}`}>
-          <h2 className="font-bold text-gray-900 mb-4">Quick Actions</h2>
-          <div className="grid grid-cols-2 gap-3">
-            {QUICK_ACTIONS.filter(([, , , perm]) => !perm || can(perm)).map(([href, icon, label]) => (
-              <Link key={label} href={href} className="flex flex-col items-center gap-1.5 rounded-xl border border-gray-200 p-4 text-sm font-medium text-gray-700 hover:border-forest-400 hover:bg-forest-50 transition-colors">
-                <span className="text-2xl" aria-hidden>{icon}</span>
-                {label}
-              </Link>
-            ))}
-          </div>
+          {quickActions.length > 0 && (
+            <>
+              <h2 className={`font-bold text-gray-900 ${notifications.length > 0 ? "mb-4" : ""}`}>Quick Actions</h2>
+              <div className="grid grid-cols-2 gap-3">
+                {quickActions.map(([href, icon, label]) => (
+                  <Link key={label} href={href} className="flex flex-col items-center gap-1.5 rounded-xl border border-gray-200 p-4 text-sm font-medium text-gray-700 hover:border-forest-400 hover:bg-forest-50 transition-colors">
+                    <span className="text-2xl" aria-hidden>{icon}</span>
+                    {label}
+                  </Link>
+                ))}
+              </div>
+            </>
+          )}
 
-          <h2 className="font-bold text-gray-900 mt-6 mb-3">Notifications</h2>
+          <h2 className={`font-bold text-gray-900 mb-3 ${quickActions.length > 0 ? "mt-6" : ""}`}>Notifications</h2>
           <ul className="space-y-2">
             {notifications.length === 0 && <li className="text-sm text-gray-500">Nothing new.</li>}
             {notifications.map((n) => (

@@ -5,9 +5,9 @@
 **Goal:** every staff member can sign in, understand their role's scope, and navigate the workstation.
 
 1. Sign in at `/login` (choose **Administrator / Staff**) or go directly to `/workstation` with your issued credentials. Change your password immediately (Settings → Profile).
-2. Tour the sidebar. Most modules are visible to every staff role; three are not — **Traffic Analytics** and the **Ad Manager** (Main Administrator / Software Owner) and **Site Reports** (Administrators and Operations / Site Managers). Operations / Site Manager is the mirror image: its sidebar holds only Dashboard, Plots, Site Reports, Support Inbox and Tasks.
+2. Tour the sidebar. Most modules are visible to every staff role; three are not — **Traffic Analytics** and the **Ad Manager** (Main Administrator / Software Owner) and **Site Reports** (Administrators and Operations / Site Managers). Operations / Site Manager is the mirror image: its sidebar holds Dashboard, Plots, Projects, Site Reports, Departments, Tasks, Communication, Support Inbox and Website Content — no Members, Finance, Reports or Inquiries, because member and financial records are closed to that role.
 3. Understand the permission model:
-   - What you can **view** and what you can **change** both depend on your role — Administrator (everything, including staff accounts), Finance Admin (the formal books: jars, expenses, period locking, adjustments, distributions, opening balances), Finance & Member Records (finances, payroll, members, inquiries, plot records, documents, communications) or Operations / Site Manager (**the one role that cannot view everything**: a non-financial dashboard, read-only Plots, Site Reports, Support Inbox and Tasks — Members and Finance are closed to it, and the two things it can write are a Site Report and a reply to a *Plot Sales & Viewing* support ticket routed to it). Read-only pages say so with an amber banner and show no edit buttons.
+   - What you can **view** and what you can **change** both depend on your role — Administrator (everything, including staff accounts), Finance Admin (the formal books: jars, expenses, period locking, adjustments, distributions, opening balances), Finance & Member Records (finances, payroll, members, inquiries, plot records, documents, communications) or Operations / Site Manager (**the one role that cannot view everything**: a non-financial dashboard, read-only Plots, Projects, Departments, Communication and Website Content, plus Tasks and the Support Inbox — Members, Finance, Reports and Inquiries are closed to it, and the two things it can write are a Site Report and a reply to a *Plot Sales & Viewing* support ticket routed to it). Read-only pages say so with an amber banner and show no edit buttons.
    - Every create/update/delete is written to the audit log, which every role with audit access (all except Operations / Site Manager) can read at Settings → Audit.
 4. Dashboard walkthrough: stats, sales trend, quick actions, notifications bell, your tasks.
 
@@ -51,7 +51,7 @@
 
 ## Session 4: Compliance & Departments (45 min — Administrator; others attend to understand the record)
 
-Only the Administrator can change department records and follow-up dates; Finance & Member Records can read them. Operations / Site Managers no longer open Departments at all — report any interaction with a government department to the Administrator the same day so it is captured.
+Only the Administrator can change department records and follow-up dates; every other role reads them. Operations / Site Managers can open this module — you are the ones meeting officials on site — but you cannot add to the log, so report any interaction with a government department to the Administrator the same day and it will be captured.
 
 **Goal:** keep the approvals record complete and current.
 
@@ -63,7 +63,7 @@ Only the Administrator can change department records and follow-up dates; Financ
 
 **Exercise:** log a mock call with the Waterworks Division and set a follow-up two weeks out.
 
-## Session 5: Members & Communication (30 min — all roles)
+## Session 5: Members & Communication (30 min — all roles; Operations / Site Managers for steps 6–8 only, since member records are closed to them)
 
 1. Member records are legal records: capture ID numbers, beneficiaries and addresses exactly as on documents.
 2. Member portal support: public self-registration has been removed — **staff create every member account** from the Workstation (`Members → + Add Member`). Members must be logged in to see anything; payments, balances and documents never appear publicly or to another member. When someone calls about a balance, read it from their member page — never quote from memory.
@@ -78,7 +78,7 @@ Only the Administrator can change department records and follow-up dates; Financ
 
 - Never share credentials; Administrators issue and reset accounts.
 - Role changes are made by the Administrator (Bongani Sifiniza) and recorded in the meeting minutes.
-- Suspicious activity: check the audit log (Settings → Audit) and report to the Administrator.
+- Suspicious activity: check the audit log (Settings → Audit — every role except Operations / Site Manager, which has no audit access) and report to the Administrator.
 - Sessions expire after 12 hours; the workstation is for Trust devices/networks where possible.
 - Backups: database file + `storage/uploads` directory are backed up per the deployment schedule.
 - Member personal and financial data is never exposed on the public website: the public plot pages carry erf number, size, price and availability only.
@@ -100,14 +100,14 @@ Only the Administrator can change department records and follow-up dates; Financ
 
 | I want to… | Go to |
 |---|---|
-| See today's new inquiries | Dashboard → Notifications, or Inquiries (status NEW) |
-| Record a payment | Members → member → Record Payment |
+| See today's new inquiries | Dashboard → Notifications, or Inquiries (status NEW) *(not Operations / Site Manager)* |
+| Record a payment | Members → member → Record Payment *(Administrator, Finance Admin, Finance & Member Records)* |
 | Reserve a plot | Plots → click plot → Mark Reserved *(Administrator, Finance & Member Records)* |
 | Check BCMM status | Departments → BCMM card |
-| Post team news | Communication → Announcements |
+| Post team news | Communication → Announcements *(Administrator, Finance & Member Records)* |
 | Assign work | Tasks → Add Task *(Administrator, Finance & Member Records)* |
 | Answer a member's ticket | Support Inbox → open the ticket → Reply *(your own routed tickets)* |
 | Log work done on the site | Site Reports → Log work done *(Operations / Site Manager)* |
 | Read the site work log | Site Reports *(Administrator — everyone's reports)* |
-| Find a document | Documents → folder/tag search |
+| Find a document | Not in the workstation yet — the Trust-level document library is disabled while storage is provisioned; member contracts live on the member's page *(not Operations / Site Manager)* |
 | Add a staff user | Settings → Users (Admin only) |

@@ -32,11 +32,17 @@ function isPublicTelemetry(pathname) {
 // financial records must be unreachable for this role, not just unlinked: the role
 // holds none of the relevant :view permissions (lib/roles.js), so every route guard
 // already refuses it, and the two lists below stop a direct URL or a future
-// unguarded route from leaking the same data. Settings stays reachable because it
-// doubles as the profile page where a user changes their own password; everything
-// beyond the profile tab inside it is permission-gated in the page.
+// unguarded route from leaking the same data. Everything else the role may read —
+// plots, projects, departments, website content, internal communication, tasks,
+// support and site reports — is left to those guards. Settings stays reachable
+// because it doubles as the profile page where a user changes their own password;
+// everything beyond the profile tab inside it is permission-gated in the page.
 const PLOTS_PAGES = [
   "/workstation/plots",
+  "/workstation/projects",
+  "/workstation/departments",
+  "/workstation/content",
+  "/workstation/communication",
   "/workstation/site-reports",
   "/workstation/support",
   "/workstation/tasks",
