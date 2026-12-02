@@ -25,9 +25,12 @@ function MembersInner() {
   const searchParams = useSearchParams();
   const { can } = usePermissions();
   const canManage = can("members:manage");
+  // POPIA: the same gate lib/popia.js reduces the API response on, so the columns
+  // missing from this table are exactly the fields the server never sent.
+  const seesFinancials = can("finance:view");
   const { data: members, loading, error, reload } = useFetch("/api/members");
-  const { data: archivedMembers, loading: archLoading, reload: reloadArchived } = useFetch("/api/members?archived=true");
-  const { data: plots } = useFetch("/api/plots");
+  const { data: archivedMembers, loading: archLoading, reload: reloadArchived } = useFetch("/api/members?archived=true", [], seesFinancials);
+  const { data: plots } = useFetch("/api/plots", [], canManage);
   const [view, setView] = useState("active");
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -48,9 +51,9 @@ function MembersInner() {
   const filtered = useMemo(() => {
     if (!members) return [];
     let list = members.filter(matchesQuery);
-    if (statusFilter !== "ALL") list = list.filter((m) => m.paymentStatus === statusFilter);
+    if (seesFinancials && statusFilter !== "ALL") list = list.filter((m) => m.paymentStatus === statusFilter);
     return list;
-  }, [members, q, statusFilter]);
+  }, [members, q, statusFilter, seesFinancials]);
 
   const archivedFiltered = useMemo(() => (archivedMembers ? archivedMembers.filter(matchesQuery) : []), [archivedMembers, q]);
 
@@ -104,21 +107,28 @@ function MembersInner() {
     <div>
       <PageHeader
         title="Member Management"
-        subtitle={view === "archived"
-          ? `${archivedMembers?.length ?? 0} archived members · restore or review plot holders no longer active`
-          : `${members.length} active members · search, filter, add, and manage plot holders`}
+        subtitle={seesFinancials
+          ? (view === "archived"
+            ? `${archivedMembers?.length ?? 0} archived members · restore or review plot holders no longer active`
+            : `${members.length} active members · search, filter, add, and manage plot holders`)
+          : `${members.length} members · contact details and plot numbers only`}
         actions={
           <>
-            <button className="btn-outline btn-sm" onClick={exportCsv}>Export CSV</button>
+            {seesFinancials && <button className="btn-outline btn-sm" onClick={exportCsv}>Export CSV</button>}
             {canManage && view === "active" && <button className="btn-primary btn-sm" onClick={() => setAddOpen(true)}>+ Add Member</button>}
           </>
         }
       />
 
-      {!canManage && <div className="mb-4"><ReadOnlyNote label="member records" /></div>}
+      {!canManage && (
+        <div className="mb-4">
+          <ReadOnlyNote label={seesFinancials ? "member records" : "member contact details and plot numbers"} />
+        </div>
+      )}
 
-      <MemberChangeRequests canManage={canManage} />
+      {seesFinancials && <MemberChangeRequests canManage={canManage} />}
 
+      {seesFinancials && (
       <div className="mb-4 flex gap-1 border-b border-gray-200">
         {[["active", "Active"], ["archived", `Archived${archivedMembers?.length ? ` (${archivedMembers.length})` : ""}`]].map(([k, label]) => (
           <button
@@ -132,10 +142,11 @@ function MembersInner() {
           </button>
         ))}
       </div>
+      )}
 
       <div className="card p-4 mb-4 flex flex-wrap gap-3 items-center">
-        <input className="input max-w-xs" placeholder="Search name, email, phone, ID or plot…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search members" />
-        {view === "active" && (
+        <input className="input max-w-xs" placeholder={seesFinancials ? "Search name, email, phone, ID or plot…" : "Search name, email, phone or plot…"} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search members" />
+        {seesFinancials && view === "active" && (
           <select className="input max-w-52" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by payment status">
             {["ALL", "PAID", "PARTIAL", "OUTSTANDING", "NONE"].map((s) => <option key={s} value={s}>{s === "ALL" ? "All payment statuses" : s.charAt(0) + s.slice(1).toLowerCase()}</option>)}
           </select>
@@ -148,20 +159,34 @@ function MembersInner() {
         <table className="table-base">
           <thead>
             <tr>
-              <th>Name</th><th>ID Number</th><th>Plot</th><th>Contact</th><th>Price</th><th>Paid</th><th>Balance</th><th>Status</th><th></th>
+              {seesFinancials ? (
+                <><th>Name</th><th>ID Number</th><th>Plot</th><th>Contact</th><th>Price</th><th>Paid</th><th>Balance</th><th>Status</th><th></th></>
+              ) : (
+                <><th>Client Name</th><th>Cell Number</th><th>Email</th><th>Plot Number</th><th></th></>
+              )}
             </tr>
           </thead>
           <tbody>
             {filtered.map((m) => (
               <tr key={m.id}>
                 <td><Link href={`/workstation/members/${m.id}`} className="font-semibold text-forest-700 hover:underline">{m.fullName}</Link></td>
-                <td className="font-mono text-xs text-gray-500">{m.idNumber || "-"}</td>
-                <td>{m.plots?.length ? m.plots.map((p) => p.number).join(", ") : "-"}</td>
-                <td className="text-xs text-gray-600">{m.phone}<br />{m.email}</td>
-                <td className="whitespace-nowrap">{zar(m.price ?? 0)}</td>
-                <td className="whitespace-nowrap text-forest-700">{zar(m.totalPaid)}</td>
-                <td className={`whitespace-nowrap font-semibold ${m.outstandingBalance > 0 ? "text-red-600" : "text-gray-400"}`}>{zar(m.outstandingBalance)}</td>
-                <td><StatusPill status={m.paymentStatus} /></td>
+                {seesFinancials ? (
+                  <>
+                    <td className="font-mono text-xs text-gray-500">{m.idNumber || "-"}</td>
+                    <td>{m.plots?.length ? m.plots.map((p) => p.number).join(", ") : "-"}</td>
+                    <td className="text-xs text-gray-600">{m.phone}<br />{m.email}</td>
+                    <td className="whitespace-nowrap">{zar(m.price ?? 0)}</td>
+                    <td className="whitespace-nowrap text-forest-700">{zar(m.totalPaid)}</td>
+                    <td className={`whitespace-nowrap font-semibold ${m.outstandingBalance > 0 ? "text-red-600" : "text-gray-400"}`}>{zar(m.outstandingBalance)}</td>
+                    <td><StatusPill status={m.paymentStatus} /></td>
+                  </>
+                ) : (
+                  <>
+                    <td className="whitespace-nowrap text-xs text-gray-600">{m.phone || "-"}</td>
+                    <td className="text-xs text-gray-600">{m.email}</td>
+                    <td>{m.plots?.length ? m.plots.map((p) => p.number).join(", ") : "-"}</td>
+                  </>
+                )}
                 <td className="whitespace-nowrap">
                   <Link href={`/workstation/members/${m.id}`} className="btn-ghost btn-sm">View</Link>
                   {canManage && (
@@ -184,7 +209,7 @@ function MembersInner() {
               </tr>
             ))}
             {filtered.length === 0 && (
-              <tr><td colSpan={9} className="text-center text-gray-500 py-10">No members match your filters.</td></tr>
+              <tr><td colSpan={seesFinancials ? 9 : 5} className="text-center text-gray-500 py-10">{seesFinancials ? "No members match your filters." : "No members match your search."}</td></tr>
             )}
           </tbody>
         </table>

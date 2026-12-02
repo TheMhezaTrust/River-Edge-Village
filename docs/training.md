@@ -5,9 +5,9 @@
 **Goal:** every staff member can sign in, understand their role's scope, and navigate the workstation.
 
 1. Sign in at `/login` (choose **Administrator / Staff**) or go directly to `/workstation` with your issued credentials. Change your password immediately (Settings → Profile).
-2. Tour the sidebar. Most modules are visible to every staff role; three are not — **Traffic Analytics** and the **Ad Manager** (Main Administrator / Software Owner) and **Site Reports** (Administrators and Operations / Site Managers). Operations / Site Manager is the mirror image: its sidebar holds Dashboard, Plots, Projects, Site Reports, Inquiries, Departments, Tasks, Communication, Support Inbox, Website Content and Settings — where Settings opens on your own profile and password only, with no user management — and no Members, Finance or Reports, because member and financial records are closed to that role.
+2. Tour the sidebar. Most modules are visible to every staff role; three are not — **Traffic Analytics** and the **Ad Manager** (Main Administrator / Software Owner) and **Site Reports** (Administrators and Operations / Site Managers). Operations / Site Manager is the mirror image: its sidebar holds Dashboard, Members (a contact list — name, cell number, email and plot number, nothing else), Plots, Projects, Site Reports, Inquiries, Departments, Tasks, Communication, Support Inbox, Website Content and Settings — where Settings opens on your own profile and password only, with no user management — and no Finance or Reports, because the Trust's financial records are closed to that role.
 3. Understand the permission model:
-   - What you can **view** and what you can **change** both depend on your role — Administrator (everything, including staff accounts), Finance Admin (the formal books: jars, expenses, period locking, adjustments, distributions, opening balances), Finance & Member Records (finances, payroll, members, inquiries, plot records, documents, communications) or Operations / Site Manager (**the one role that cannot view everything**: a non-financial dashboard, read-only Plots, Projects, Departments, Communication and Website Content, plus Tasks, the Support Inbox and the Inquiries list, and a Settings page that holds nothing but its own profile and password — Members, Finance, Reports and user management are closed to it, and the three things it can write are a Site Report, a reply to a *Plot Sales & Viewing* support ticket routed to it, and the status or note on an inquiry). Read-only pages say so with an amber banner and show no edit buttons.
+   - What you can **view** and what you can **change** both depend on your role — Administrator (everything, including staff accounts), Finance Admin (the formal books: jars, expenses, period locking, adjustments, distributions, opening balances), Finance & Member Records (finances, payroll, members, inquiries, plot records, documents, communications) or Operations / Site Manager (**the one role that cannot view everything**: a non-financial dashboard, Members as a read-only contact list, read-only Plots, Projects, Departments, Communication and Website Content, plus Tasks, the Support Inbox and the Inquiries list, and a Settings page that holds nothing but its own profile and password — Finance, Reports, member documents and user management are closed to it, and the three things it can write are a Site Report, a reply to a *Plot Sales & Viewing* support ticket routed to it, and the status or note on an inquiry). Read-only pages say so with an amber banner and show no edit buttons.
    - Every create/update/delete is written to the audit log, which every role with audit access (all except Operations / Site Manager) can read at Settings → Audit.
 4. Dashboard walkthrough: stats, sales trend, quick actions, notifications bell, your tasks.
 
@@ -63,16 +63,17 @@ Only the Administrator can change department records and follow-up dates; every 
 
 **Exercise:** log a mock call with the Waterworks Division and set a follow-up two weeks out.
 
-## Session 5: Members & Communication (30 min — all roles; Operations / Site Managers for steps 6–8 only, since member records are closed to them)
+## Session 5: Members & Communication (30 min — all roles; Operations / Site Managers for steps 2 and 7–9 only, since their member access stops at the contact list)
 
 1. Member records are legal records: capture ID numbers, beneficiaries and addresses exactly as on documents.
-2. Member portal support: public self-registration has been removed — **staff create every member account** from the Workstation (`Members → + Add Member`). Members must be logged in to see anything; payments, balances and documents never appear publicly or to another member. When someone calls about a balance, read it from their member page — never quote from memory.
-3. When you create a member, verify their identity against their documents first and capture the erf allocation. Until Finance records payments, the member's portal shows the full erf price as outstanding.
-4. Issuing a member's portal login (setting their password) is a separate step handled by the administrator. Never share a password by email or SMS as the only step; verify who you are speaking to first.
-5. Uploaded files are stored outside the web root and are only served through authenticated download routes; a member can fetch their own files, staff with member/document view rights can fetch any. Never email a document link as a way of sharing it.
-6. Internal messages for one-to-one; announcements for team-wide news.
-7. Templates (Communication tab) standardize payment reminders and follow-ups.
-8. The **Terms and Conditions of Sale** (`/terms`) are public and binding on every buyer — know where clause 6 (payment and the non-payment ladder), clause 7 (Right of Use Certificate and transfer fee) and clause 9 (Community Constitution) sit, because most member calls start there.
+2. **Operations / Site Managers: your Members tab is a contact list.** You see the client name, cell number, email address and plot number, and that is all the system sends to your browser — the ID number, address, beneficiaries, price, payments and balance are not fetched for your role at all, so they cannot be copied, screenshotted from a developer tool or forwarded. There is no Export CSV, no Archived tab and no Add/Edit/Archive/Delete button, and opening a member shows the same four fields. Use it to reach the person standing on the erf you are working on; for anything about money, ask Finance & Member Records or the Administrator.
+3. Member portal support: public self-registration has been removed — **staff create every member account** from the Workstation (`Members → + Add Member`). Members must be logged in to see anything; payments, balances and documents never appear publicly or to another member. When someone calls about a balance, read it from their member page — never quote from memory.
+4. When you create a member, verify their identity against their documents first and capture the erf allocation. Until Finance records payments, the member's portal shows the full erf price as outstanding.
+5. Issuing a member's portal login (setting their password) is a separate step handled by the administrator. Never share a password by email or SMS as the only step; verify who you are speaking to first.
+6. Uploaded files are stored outside the web root and are only served through authenticated download routes; a member can fetch their own files, staff with member/document view rights can fetch any. Never email a document link as a way of sharing it.
+7. Internal messages for one-to-one; announcements for team-wide news.
+8. Templates (Communication tab) standardize payment reminders and follow-ups.
+9. The **Terms and Conditions of Sale** (`/terms`) are public and binding on every buyer — know where clause 6 (payment and the non-payment ladder), clause 7 (Right of Use Certificate and transfer fee) and clause 9 (Community Constitution) sit, because most member calls start there.
 
 ## Session 6: Security & Governance (30 min — all roles)
 
@@ -102,6 +103,7 @@ Only the Administrator can change department records and follow-up dates; every 
 |---|---|
 | See today's new inquiries | Dashboard → Notifications, or Inquiries (status NEW) |
 | Mark an inquiry Contacted | Inquiries → status dropdown *(Administrator, Finance & Member Records, Operations / Site Manager)* |
+| Find a member's cell number or email | Members → search by name, email, phone or plot *(every role — Operations / Site Manager sees contact details and plot number only)* |
 | Record a payment | Members → member → Record Payment *(Administrator, Finance Admin, Finance & Member Records)* |
 | Reserve a plot | Plots → click plot → Mark Reserved *(Administrator, Finance & Member Records)* |
 | Check BCMM status | Departments → BCMM card |

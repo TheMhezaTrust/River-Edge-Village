@@ -16,11 +16,12 @@ export function PageHeader({ title, subtitle, actions }) {
   );
 }
 
-// Fetch-on-mount hook with refresh capability
-export function useFetch(url, deps = []) {
+// Fetch-on-mount hook with refresh capability. `enabled` lets a page skip a request
+// its role is not allowed to make, rather than firing it and discarding the answer.
+export function useFetch(url, deps = [], enabled = true) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -36,7 +37,7 @@ export function useFetch(url, deps = []) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url, ...deps]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (enabled) load(); }, [load, enabled]);
 
   return { data, error, loading, reload: load, setData };
 }

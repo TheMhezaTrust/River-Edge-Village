@@ -3,16 +3,32 @@ import { guard, audit } from "@/lib/auth";
 import { ok, bad } from "@/lib/api";
 import { memberTotals, plotEntitlement } from "@/lib/member-totals";
 import { ensureMemberRecordColumns } from "@/lib/provision";
+import { MEMBER_CONTACT_SELECT, seesMemberFinancials } from "@/lib/popia";
 
 export async function GET(req, { params }) {
-  const { error } = await guard("members:view");
+  const { user, error } = await guard("members:view");
   if (error) return error;
   const { id } = await params;
+  const memberId = Number(id);
+
+  // POPIA. Same projection as the list: a role that cannot see financials gets the
+  // contact details and the erf number, and the query behind it never asks for the
+  // rest — no ID number, no address, no beneficiaries, no prices, no payments, no
+  // balances, no entitlement walk.
+  if (!seesMemberFinancials(user)) {
+    const contact = await prisma.member.findUnique({
+      where: { id: memberId },
+      select: MEMBER_CONTACT_SELECT,
+    });
+    if (!contact) return bad("Member not found", 404);
+    return ok(contact);
+  }
+
   // The client selects Member.purchaseDate and Plot.purchasedAt, so on a cold start
   // the columns have to exist before this query rather than merely having been asked for.
   await ensureMemberRecordColumns();
   const member = await prisma.member.findUnique({
-    where: { id: Number(id) },
+    where: { id: memberId },
     include: { plots: { include: { project: true } }, payments: { orderBy: { date: "desc" } } },
   });
   if (!member) return bad("Member not found", 404);

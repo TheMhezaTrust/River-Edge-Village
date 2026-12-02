@@ -3,6 +3,7 @@ import { guard, audit, verifyConfirmToken } from "@/lib/auth";
 import { ok, bad, created } from "@/lib/api";
 import { memberPrice } from "@/lib/member-totals";
 import { ensureMemberRecordColumns } from "@/lib/provision";
+import { MEMBER_CONTACT_SELECT, seesMemberFinancials } from "@/lib/popia";
 
 function normalizeBeneficiaries(input) {
   if (Array.isArray(input)) return input;
@@ -14,12 +15,15 @@ function normalizeBeneficiaries(input) {
   return name ? [{ name, relation: relation || "", share: "100%" }] : [];
 }
 
+// The list never renders a password hash or the profile photo — the photo is loaded
+// from its own proxy route on the member's profile — so neither leaves the server here.
 function withBalance(m) {
+  const { password, photoUrl, ...safe } = m;
   const totalPaid = m.payments.reduce((s, p) => s + p.amount, 0);
   const price = memberPrice(m);
   const outstanding = Math.max(0, price - totalPaid);
   return {
-    ...m,
+    ...safe,
     price,
     totalPaid,
     outstandingBalance: outstanding,
@@ -32,6 +36,23 @@ export async function GET(req) {
   if (error) return error;
   const sp = req.nextUrl.searchParams;
   const q = (sp.get("q") || "").trim();
+
+  // POPIA. A role that cannot see financials gets a contact list built from a
+  // narrower query, not the full row with fields removed afterwards: the excluded
+  // columns are never selected, so they cannot reach the response.
+  if (!seesMemberFinancials(user)) {
+    const where = { isArchived: false };
+    // No idNumber term: searching on it would let the caller confirm an ID number
+    // against a name, which is the one thing the projection exists to withhold.
+    if (q) where.OR = [{ fullName: { contains: q } }, { email: { contains: q } }, { phone: { contains: q } }];
+    const contacts = await prisma.member.findMany({
+      where,
+      select: MEMBER_CONTACT_SELECT,
+      orderBy: { fullName: "asc" },
+    });
+    return ok(contacts);
+  }
+
   // The active list hides archived members; ?archived=true returns only those.
   const archived = sp.get("archived") === "true";
   const where = { isArchived: archived };

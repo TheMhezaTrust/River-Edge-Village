@@ -31,6 +31,11 @@ export default function MemberDetailPage() {
   const canEditPlots = can("plots:manage");
   const canCorrectPayments = can("payments:correct");
   const canManageDocuments = can("documents:manage");
+  // POPIA: the gate lib/popia.js reduces the API response on. Without it the payload
+  // holds name, phone, email and plots only, so the full profile below cannot render
+  // even if it were reached — and it is not reached, because the reduced view returns
+  // before any of the totals, entitlement or payment sections are touched.
+  const seesFinancials = can("finance:view");
   const { data: member, loading, error, reload } = useFetch(`/api/members/${id}`);
   const [payOpen, setPayOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -49,6 +54,57 @@ export default function MemberDetailPage() {
   if (loading && !member) return <LoadingBlock label="Loading member…" />;
   if (error) return <ErrorBlock message={error} />;
   if (!member) return null;
+
+  if (!seesFinancials) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title={member.fullName}
+          subtitle="Contact details and plot number only"
+          actions={<Link href="/workstation/members" className="btn-ghost btn-sm">← All members</Link>}
+        />
+
+        <ReadOnlyNote label="this member's contact details" />
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="card p-6">
+            <h2 className="font-bold text-gray-900 mb-4">Contact Details</h2>
+            <dl className="space-y-2.5 text-sm">
+              {[["Client Name", member.fullName], ["Cell Number", member.phone], ["Email Address", member.email]].map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4">
+                  <dt className="text-gray-500 shrink-0">{k}</dt>
+                  <dd className="text-gray-900 font-medium text-right break-all">{v || "-"}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <div className="card p-6">
+            <h2 className="font-bold text-gray-900 mb-4">Plot Number</h2>
+            {member.plots?.length ? (
+              <div className="space-y-3">
+                {member.plots.map((p) => (
+                  <div key={p.id} className="rounded-lg bg-gray-50 border border-gray-200 p-3 text-sm">
+                    <div className="flex justify-between">
+                      <span className="font-semibold text-forest-700">Plot {p.number}{p.block ? ` (Block ${p.block})` : ""}</span>
+                      <StatusPill status={p.status} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-gray-500">No plot assigned.</p>
+            )}
+          </div>
+        </div>
+
+        <p className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs leading-relaxed text-gray-600">
+          Identity, address, beneficiary, price, payment and balance records are restricted under POPIA and are
+          not shown to this role. Ask the Administrator if you need them.
+        </p>
+      </div>
+    );
+  }
 
   const price = member.price ?? 0;
   const progress = price > 0 ? Math.min(100, Math.round((member.totalPaid / price) * 100)) : 0;
