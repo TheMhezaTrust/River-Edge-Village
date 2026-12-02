@@ -32,9 +32,9 @@ function SettingsInner() {
   const canViewUsers = can(me, "users:view");
   const canViewAudit = can(me, "audit:view");
 
-  // Operations / Site Manager reaches this page for its own profile only: the
-  // staff directory, the role matrix and the audit trail all stay out of the
-  // tab bar, and the APIs behind them refuse the role anyway.
+  // Operations / Site Manager sees this page for its own profile only: the staff
+  // directory, the role matrix and the audit trail all stay out of the tab bar, and
+  // the APIs behind them refuse the role anyway.
   const visibleTabs = TABS.filter((t) =>
     t === "profile" || (t === "audit" ? canViewAudit : canViewUsers)
   );
@@ -42,7 +42,10 @@ function SettingsInner() {
 
   return (
     <div>
-      <PageHeader title="Settings" subtitle="Users, roles, profile and audit trail" />
+      <PageHeader
+        title="Settings"
+        subtitle={canViewUsers ? "Users, roles, profile and audit trail" : "Your profile and password"}
+      />
 
       <div className="flex flex-wrap gap-2 mb-4 border-b border-gray-200">
         {visibleTabs.map((t) => (
@@ -63,7 +66,7 @@ function SettingsInner() {
       ) : activeTab === "roles" ? (
         <RolesTab />
       ) : activeTab === "profile" ? (
-        <ProfileTab me={me} />
+        <ProfileTab me={me} showPermissions={canViewUsers} />
       ) : canViewAudit ? (
         <AuditTab />
       ) : (
@@ -252,7 +255,7 @@ function RolesTab() {
   );
 }
 
-function ProfileTab({ me }) {
+function ProfileTab({ me, showPermissions = true }) {
   const [form, setForm] = useState({ currentPassword: "", newPassword: "", confirm: "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -294,12 +297,17 @@ function ProfileTab({ me }) {
           <div className="flex gap-2"><dt className="font-semibold text-gray-600 w-28">Phone</dt><dd>{me.phone || "-"}</dd></div>
           <div className="flex gap-2"><dt className="font-semibold text-gray-600 w-28">Last Login</dt><dd>{me.lastLoginAt ? dateTimeFmt(me.lastLoginAt) : "-"}</dd></div>
         </dl>
-        <div className="mt-4">
-          <p className="label">Permissions</p>
-          <div className="flex flex-wrap gap-1">
-            {(me.permissions || []).map((p) => <span key={p} className="rounded bg-gray-100 border border-gray-200 px-1.5 py-0.5 text-[10px] font-mono text-gray-600">{p}</span>)}
+        {/* The raw permission strings are the RBAC vocabulary, so they are shown to
+            the roles that can read the role matrix and withheld from the one that
+            cannot — same reasoning as hiding the two designated roles there. */}
+        {showPermissions && (
+          <div className="mt-4">
+            <p className="label">Permissions</p>
+            <div className="flex flex-wrap gap-1">
+              {(me.permissions || []).map((p) => <span key={p} className="rounded bg-gray-100 border border-gray-200 px-1.5 py-0.5 text-[10px] font-mono text-gray-600">{p}</span>)}
+            </div>
           </div>
-        </div>
+        )}
       </div>
       <div className="card p-5">
         <h3 className="font-semibold text-forest-900 mb-3">Change Password</h3>
