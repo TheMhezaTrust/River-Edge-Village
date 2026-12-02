@@ -10,6 +10,11 @@ import { Modal, Field, StatusPill, Alert } from "@/components/ui";
 import { zar, dateFmt, dateTimeFmt } from "@/lib/format";
 
 const STATUSES = ["NEW", "CONTACTED", "CONVERTED", "CLOSED"];
+// The progress-only tier (Operations / Site Manager) may not pick CONVERTED: that
+// status belongs to the convert flow, which creates a member record the role
+// cannot reach. An inquiry already converted is left alone rather than showing a
+// dropdown whose value is not one of its options.
+const PROGRESS_STATUSES = ["NEW", "CONTACTED", "CLOSED"];
 const EMPTY = { name: "", email: "", phone: "", message: "", source: "PHONE", plotId: "" };
 const EMPTY_CONVERT = { fullName: "", idNumber: "", phone: "", purchasePrice: "", paymentPlan: "", status: "RESERVED" };
 const DEFAULT_SUBJECT = "Re: your inquiry to The Mheza Trust";
@@ -28,7 +33,12 @@ function InquiriesInner() {
   const router = useRouter();
   const { can } = usePermissions();
   const canManage = can("inquiries:manage");
+  // Operations / Site Manager holds the narrow progress write instead: it may move
+  // a lead to Contacted and add staff notes, but not create, delete, reassign,
+  // rewrite the prospect's details, email them or convert them.
+  const canProgress = canManage || can("inquiries:progress");
   const canConvert = can("members:manage");
+  const canSetStatus = (i) => canManage || (canProgress && PROGRESS_STATUSES.includes(i.status));
   const { data: inquiries, loading, error, reload } = useFetch("/api/inquiries");
   const { data: plots } = useFetch("/api/plots");
   const [users, setUsers] = useState(null);
@@ -216,7 +226,7 @@ function InquiriesInner() {
         actions={canManage ? <button className="btn-primary btn-sm" onClick={() => setAddOpen(true)}>+ Add Inquiry</button> : undefined}
       />
 
-      {!canManage && <div className="mb-4"><ReadOnlyNote label="all inquiries" /></div>}
+      {!canProgress && <div className="mb-4"><ReadOnlyNote label="all inquiries" /></div>}
 
       {formError && !addOpen && !convertFor && (
         <div className="mb-4"><Alert type="error" onClose={() => setFormError(null)}>{formError}</Alert></div>
@@ -253,17 +263,17 @@ function InquiriesInner() {
                 <td>{i.plot ? `Plot ${i.plot.number}` : "-"}</td>
                 <td className="text-xs">{i.source}</td>
                 <td>
-                  {canManage ? (
+                  {canSetStatus(i) ? (
                     <select
                       className="input btn-sm py-0.5 text-xs"
                       value={i.status}
                       onChange={(e) => putInquiry(i.id, { status: e.target.value })}
                       aria-label={`Status for ${i.name}`}
                     >
-                      {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                      {(canManage ? STATUSES : PROGRESS_STATUSES).map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
                   ) : null}
-                  <div className={canManage ? "mt-1" : ""}><StatusPill status={i.status} /></div>
+                  <div className={canSetStatus(i) ? "mt-1" : ""}><StatusPill status={i.status} /></div>
                 </td>
                 <td>
                   {canManage && users ? (
@@ -383,10 +393,10 @@ function InquiriesInner() {
                 className="input"
                 rows={3}
                 defaultValue={current.notes || ""}
-                placeholder={canManage ? "Add notes visible to staff only…" : "No notes."}
-                readOnly={!canManage}
+                placeholder={canProgress ? "Add notes visible to staff only…" : "No notes."}
+                readOnly={!canProgress}
                 onBlur={(e) => {
-                  if (canManage && e.target.value !== (current.notes || "")) putInquiry(current.id, { notes: e.target.value });
+                  if (canProgress && e.target.value !== (current.notes || "")) putInquiry(current.id, { notes: e.target.value });
                 }}
               />
             </div>

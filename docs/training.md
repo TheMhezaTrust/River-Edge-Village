@@ -5,20 +5,20 @@
 **Goal:** every staff member can sign in, understand their role's scope, and navigate the workstation.
 
 1. Sign in at `/login` (choose **Administrator / Staff**) or go directly to `/workstation` with your issued credentials. Change your password immediately (Settings → Profile).
-2. Tour the sidebar. Most modules are visible to every staff role; three are not — **Traffic Analytics** and the **Ad Manager** (Main Administrator / Software Owner) and **Site Reports** (Administrators and Operations / Site Managers). Operations / Site Manager is the mirror image: its sidebar holds Dashboard, Plots, Projects, Site Reports, Departments, Tasks, Communication, Support Inbox, Website Content and Settings — where Settings opens on your own profile and password only, with no user management — and no Members, Finance, Reports or Inquiries, because member and financial records are closed to that role.
+2. Tour the sidebar. Most modules are visible to every staff role; three are not — **Traffic Analytics** and the **Ad Manager** (Main Administrator / Software Owner) and **Site Reports** (Administrators and Operations / Site Managers). Operations / Site Manager is the mirror image: its sidebar holds Dashboard, Plots, Projects, Site Reports, Inquiries, Departments, Tasks, Communication, Support Inbox, Website Content and Settings — where Settings opens on your own profile and password only, with no user management — and no Members, Finance or Reports, because member and financial records are closed to that role.
 3. Understand the permission model:
-   - What you can **view** and what you can **change** both depend on your role — Administrator (everything, including staff accounts), Finance Admin (the formal books: jars, expenses, period locking, adjustments, distributions, opening balances), Finance & Member Records (finances, payroll, members, inquiries, plot records, documents, communications) or Operations / Site Manager (**the one role that cannot view everything**: a non-financial dashboard, read-only Plots, Projects, Departments, Communication and Website Content, plus Tasks and the Support Inbox, and a Settings page that holds nothing but its own profile and password — Members, Finance, Reports, Inquiries and user management are closed to it, and the two things it can write are a Site Report and a reply to a *Plot Sales & Viewing* support ticket routed to it). Read-only pages say so with an amber banner and show no edit buttons.
+   - What you can **view** and what you can **change** both depend on your role — Administrator (everything, including staff accounts), Finance Admin (the formal books: jars, expenses, period locking, adjustments, distributions, opening balances), Finance & Member Records (finances, payroll, members, inquiries, plot records, documents, communications) or Operations / Site Manager (**the one role that cannot view everything**: a non-financial dashboard, read-only Plots, Projects, Departments, Communication and Website Content, plus Tasks, the Support Inbox and the Inquiries list, and a Settings page that holds nothing but its own profile and password — Members, Finance, Reports and user management are closed to it, and the three things it can write are a Site Report, a reply to a *Plot Sales & Viewing* support ticket routed to it, and the status or note on an inquiry). Read-only pages say so with an amber banner and show no edit buttons.
    - Every create/update/delete is written to the audit log, which every role with audit access (all except Operations / Site Manager) can read at Settings → Audit.
 4. Dashboard walkthrough: stats, sales trend, quick actions, notifications bell, your tasks.
 
 **Exercise:** log in, locate your assigned tasks, mark one notification as read.
 
-## Session 2: Sales Pipeline (45 min — Finance & Member Records, Administrator)
+## Session 2: Sales Pipeline (45 min — Finance & Member Records, Administrator; Operations / Site Managers for step 2 only)
 
 **Goal:** handle an inquiry from arrival to converted member.
 
 1. Public forms (Express Interest, Register Interest, Viewing Request, Contact) create **Inquiries** with status NEW and notify the Finance & Member Records team.
-2. Workflow: New → assign to yourself → Contacted (after first call) → Converted (member created) or Closed.
+2. Workflow: New → assign to yourself → Contacted (after first call) → Converted (member created) or Closed. **Operations / Site Managers see this list too**, because they are the ones meeting a prospective buyer on the farm: they may move an inquiry to Contacted or Closed and write the internal note. Assigning, emailing, converting and deleting stay with Finance & Member Records and the Administrator — hand those over.
 3. **Convert to Member** pre-fills the member record; the interested plot moves to Reserved (or Sold when payment clears).
 4. Plot status discipline — the map is the single source of truth:
    - Green Available · Yellow Reserved (deposit received) · Red Sold (paid in full or on an approved plan).
@@ -100,7 +100,8 @@ Only the Administrator can change department records and follow-up dates; every 
 
 | I want to… | Go to |
 |---|---|
-| See today's new inquiries | Dashboard → Notifications, or Inquiries (status NEW) *(not Operations / Site Manager)* |
+| See today's new inquiries | Dashboard → Notifications, or Inquiries (status NEW) |
+| Mark an inquiry Contacted | Inquiries → status dropdown *(Administrator, Finance & Member Records, Operations / Site Manager)* |
 | Record a payment | Members → member → Record Payment *(Administrator, Finance Admin, Finance & Member Records)* |
 | Reserve a plot | Plots → click plot → Mark Reserved *(Administrator, Finance & Member Records)* |
 | Check BCMM status | Departments → BCMM card |

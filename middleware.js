@@ -34,18 +34,20 @@ function isPublicTelemetry(pathname) {
 // already refuses it, and the two lists below stop a direct URL or a future
 // unguarded route from leaking the same data. Everything else the role may read —
 // plots, projects, departments, website content, internal communication, tasks,
-// support and site reports — is left to those guards. Settings stays reachable
-// because it doubles as the profile page where a user changes their own password;
-// everything beyond the profile tab inside it is permission-gated in the page.
+// inquiries, support and site reports — is left to those guards. Settings stays
+// reachable because it doubles as the profile page where a user changes their own
+// password; everything beyond the profile tab inside it is permission-gated in the
+// page.
 const PLOTS_PAGES = [
   "/workstation/plots",
   "/workstation/projects",
   "/workstation/departments",
   "/workstation/content",
   "/workstation/communication",
+  "/workstation/tasks",
+  "/workstation/inquiries",
   "/workstation/site-reports",
   "/workstation/support",
-  "/workstation/tasks",
   "/workstation/settings",
 ];
 
@@ -54,6 +56,11 @@ function plotsPageAllowed(pathname) {
   return PLOTS_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
+// /api/inquiries is deliberately absent: the role works incoming leads, reading
+// them through inquiries:view and writing status/notes through inquiries:progress.
+// Creating, deleting, reassigning and emailing a lead all stay behind
+// inquiries:manage, and converting one to a member behind members:manage, so each
+// of those routes still refuses this role on its own guard.
 const PLOTS_BLOCKED_API = [
   "/api/members",
   "/api/finance",
@@ -61,7 +68,6 @@ const PLOTS_BLOCKED_API = [
   "/api/documents",
   "/api/member-documents",
   "/api/reports",
-  "/api/inquiries",
   "/api/admin",
 ];
 

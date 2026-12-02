@@ -1,7 +1,9 @@
 import { prisma } from "@/lib/prisma";
-import { guard, audit } from "@/lib/auth";
+import { guard, audit, can, forbidden } from "@/lib/auth";
 import { ok, bad } from "@/lib/api";
 import { ensureInquiryReplyTable } from "@/lib/provision";
+
+const PROGRESS_STATUSES = ["NEW", "CONTACTED", "CLOSED"];
 
 export async function GET(req, { params }) {
   const { error } = await guard("inquiries:view");
@@ -26,14 +28,26 @@ export async function GET(req, { params }) {
 }
 
 export async function PUT(req, { params }) {
-  const { user, error } = await guard("inquiries:manage");
+  const { user, error } = await guard("inquiries:view");
   if (error) return error;
+  // Two tiers of write. inquiries:manage owns the whole record; inquiries:progress
+  // (Operations / Site Manager) may only move the status and add staff notes, so
+  // the field allowlist depends on which of the two the caller holds.
+  const canManage = can(user, "inquiries:manage");
+  if (!canManage && !can(user, "inquiries:progress")) return forbidden();
   const { id } = await params;
   const b = await req.json();
-  const allowed = ["status", "assignedTo", "followUpDate", "notes", "name", "email", "phone", "message"];
+  // CONVERTED is set by the convert route, which creates the member record this
+  // role cannot reach — so it is not a status the progress tier may pick.
+  if (!canManage && "status" in b && !PROGRESS_STATUSES.includes(b.status)) {
+    return bad("Only the office can mark an inquiry as converted", 403);
+  }
+  const allowed = canManage
+    ? ["status", "assignedTo", "followUpDate", "notes", "name", "email", "phone", "message"]
+    : ["status", "notes"];
   const data = {};
   for (const k of allowed) if (k in b) data[k] = b[k] === "" ? null : b[k];
-  if ("assignedTo" in b) data.assignedTo = b.assignedTo ? Number(b.assignedTo) : null;
+  if (canManage && "assignedTo" in b) data.assignedTo = b.assignedTo ? Number(b.assignedTo) : null;
   const inquiry = await prisma.inquiry.update({ where: { id: Number(id) }, data });
   await audit(user, "INQUIRY_UPDATED", "Inquiry", inquiry.id, data);
   return ok(inquiry);
