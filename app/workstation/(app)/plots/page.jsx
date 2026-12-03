@@ -2,21 +2,35 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { api } from "@/lib/api-client";
 import { useFetch, PageHeader, LoadingBlock, ErrorBlock } from "@/components/ws/common";
 import { usePermissions, ReadOnlyNote } from "@/components/ws/permissions";
 import { Modal, Field, StatusPill, Alert, EmptyState } from "@/components/ui";
 import PlotMap from "@/components/PlotMap";
+import PlotGeoPanel from "@/components/ws/PlotGeoPanel";
+import GeoImportModal from "@/components/ws/GeoImportModal";
 import { uncertainReadings } from "@/lib/plan-layout";
+import { parseWktPolygon } from "@/lib/geo";
+import { parseJson } from "@/lib/owner-detail";
 import { zar, zarFull, dateTimeFmt, rightOfUseLabel } from "@/lib/format";
 
 const EMPTY_PLOT = { number: "", sizeSqm: "800", price: "", status: "AVAILABLE", block: "", description: "" };
 const STATUSES = ["AVAILABLE", "RESERVED", "SOLD"];
 const UNCERTAIN = uncertainReadings().sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
 
+// three.js is ~170 KB gzipped; it loads only when someone opens the 3D view, and
+// never on the server.
+const SiteModel3D = dynamic(() => import("@/components/geo/SiteModel3D"), {
+  ssr: false,
+  loading: () => <LoadingBlock label="Loading the 3D view…" />,
+});
+const STATUS_3D = { AVAILABLE: [0x52b788, 0.4], RESERVED: [0xf6c445, 1.2], SOLD: [0xe05252, 2] };
+
 export default function PlotsPage() {
   const { can } = usePermissions();
   const canManage = can("plots:manage");
+  const canImport = canManage && can("settings:manage");
 
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [blockFilter, setBlockFilter] = useState("ALL");
@@ -33,6 +47,7 @@ export default function PlotsPage() {
 
   const { data: plots, loading, error, reload } = useFetch(query);
   const { data: allPlots } = useFetch("/api/plots");
+  const { data: site, reload: reloadSite } = useFetch("/api/geo");
 
   const [view, setView] = useState("MAP");
   const [selected, setSelected] = useState(null);
@@ -45,6 +60,8 @@ export default function PlotsPage() {
   const [formError, setFormError] = useState(null);
   const [checked, setChecked] = useState([]);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [surveyedOnly, setSurveyedOnly] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const blocks = useMemo(() => {
     const set = new Set((allPlots || []).map((p) => p.block).filter(Boolean));
@@ -52,6 +69,28 @@ export default function PlotsPage() {
   }, [allPlots]);
 
   const list = plots || [];
+  const mappedCount = list.filter((p) => p.geometry).length;
+
+  // The 3D view's inputs, rebuilt only when the plots change so the scene is not
+  // torn down on every render.
+  const scene3d = useMemo(() => {
+    const erven = [];
+    const buildings = [];
+    for (const p of list) {
+      const ring = parseWktPolygon(p.geometry?.boundaryWkt);
+      if (!ring) continue;
+      const [color, height] = STATUS_3D[p.status] || [0xcbd5d1, 0.4];
+      erven.push({ id: p.id, ring, color, height, selectable: true });
+      const b = parseJson(p.ownerDetail?.building);
+      if (b) buildings.push({ ring, building: b });
+    }
+    return { erven, buildings };
+  }, [list]);
+
+  function reloadAll() {
+    reload();
+    reloadSite();
+  }
 
   function toggleCheck(id) {
     setChecked((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
@@ -158,7 +197,7 @@ export default function PlotsPage() {
         actions={
           <>
             <div className="flex rounded-lg border border-gray-300 overflow-hidden">
-              {[["MAP", "Map"], ["GRID", "Grid"], ["TABLE", "Table"]].map(([k, label]) => (
+              {[["MAP", "Map"], ...(mappedCount ? [["3D", "3D"]] : []), ["GRID", "Grid"], ["TABLE", "Table"]].map(([k, label]) => (
                 <button
                   key={k}
                   onClick={() => setView(k)}
@@ -168,6 +207,7 @@ export default function PlotsPage() {
                 </button>
               ))}
             </div>
+            {canImport && <button className="btn-outline btn-sm" onClick={() => setImportOpen(true)}>Import map</button>}
             {canManage && <button className="btn-primary btn-sm" onClick={() => { setFormError(null); setAddOpen(true); }}>+ Add Plot</button>}
           </>
         }
@@ -179,6 +219,7 @@ export default function PlotsPage() {
       <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
         <strong>Verify against the surveyor&apos;s schedule:</strong> {UNCERTAIN.length} erf numbers were read from the handwritten layout plan and may be misread —{" "}
         <span className="font-mono">{UNCERTAIN.join(", ")}</span>.{" "}
+        {mappedCount > 0 && `${mappedCount} of ${list.length} erven now have a mapped shape from the updated site plan, which settles most of these numbers; the rest still need the surveyor. `}
         {canManage
           ? "Correct any of them with Edit; the map position is independent of the number."
           : "Report any of them to an Administrator; the map position is independent of the number."}
@@ -205,7 +246,29 @@ export default function PlotsPage() {
 
       {view === "MAP" && (
         <div className="card p-4">
-          <PlotMap plots={list} selectedId={selected?.id} onSelectPlot={(p) => { setSelected(p); setFormError(null); }} height={600} />
+          {mappedCount > 0 && (
+            <label className="mb-3 flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+              <input type="checkbox" className="cursor-pointer" checked={surveyedOnly} onChange={(e) => setSurveyedOnly(e.target.checked)} />
+              Show only geometry checked on the ground (GPS-locked or surveyed)
+            </label>
+          )}
+          <PlotMap plots={list} site={site} surveyedOnly={surveyedOnly} selectedId={selected?.id} onSelectPlot={(p) => { setSelected(p); setFormError(null); }} height={600} />
+        </div>
+      )}
+
+      {view === "3D" && (
+        <div className="card p-4">
+          <SiteModel3D
+            erven={scene3d.erven}
+            buildings={scene3d.buildings}
+            boundary={site?.boundary?.ring || null}
+            features={site?.features || []}
+            onSelect={(id) => { const p = list.find((x) => x.id === id); if (p) { setSelected(p); setFormError(null); } }}
+            height={600}
+          />
+          <p className="text-xs text-gray-500 mt-2 text-center">
+            Heights are illustrative, not surveyed: plots are raised by status (available lowest, sold highest) and houses are drawn from what each owner entered. Drag to orbit · scroll to zoom · click a plot for details.
+          </p>
         </div>
       )}
 
@@ -327,6 +390,7 @@ export default function PlotsPage() {
               )}
             </dl>
             {selected.description && <p className="text-sm text-gray-600 rounded-lg bg-gray-50 p-3">{selected.description}</p>}
+            <PlotGeoPanel plot={selected} canManage={canManage} onChanged={reloadAll} />
             {canManage && (
               <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-100">
                 {STATUSES.filter((s) => s !== selected.status).map((s) => (
@@ -371,6 +435,8 @@ export default function PlotsPage() {
           </form>
         )}
       </Modal>
+
+      {canImport && <GeoImportModal open={importOpen} onClose={() => setImportOpen(false)} onDone={reloadAll} />}
 
       {/* Add plot modal */}
       <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add New Plot">

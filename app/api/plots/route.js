@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { guard, audit } from "@/lib/auth";
 import { ok, bad, created } from "@/lib/api";
 import { PLAN_W, PLAN_H, comparePlotNumbers } from "@/lib/plan-layout";
-import { ensurePlotCertificateColumn, ensureMemberRecordColumns } from "@/lib/provision";
+import { ensurePlotCertificateColumn, ensureMemberRecordColumns, ensureGeospatialTables, ensurePlotOwnerDetailTable } from "@/lib/provision";
 
 export async function GET(req) {
   const { error } = await guard("plots:view");
@@ -14,10 +14,18 @@ export async function GET(req) {
   if (sp.get("q")) where.number = { contains: sp.get("q") };
   // The client selects certificateIssuedAt and purchasedAt, so on a cold start the
   // columns have to exist before this query rather than merely having been asked for.
-  await Promise.all([ensurePlotCertificateColumn(), ensureMemberRecordColumns()]);
+  await Promise.all([ensurePlotCertificateColumn(), ensureMemberRecordColumns(), ensureGeospatialTables(), ensurePlotOwnerDetailTable()]);
+  // The holder is reduced to id and name. Every screen that lists plots shows the
+  // name and links to the member record; none uses the email or phone, and this
+  // route answers every role with plots:view, including Operations / Site Manager.
+  // Contact details stay on /api/members, where lib/popia.js decides who sees them.
   const plots = await prisma.plot.findMany({
     where,
-    include: { member: { select: { id: true, fullName: true, email: true, phone: true } } },
+    include: {
+      member: { select: { id: true, fullName: true } },
+      geometry: { select: { boundaryWkt: true, centroidLat: true, centroidLng: true, areaSqmMapped: true, geomSource: true, geomVerifiedAt: true } },
+      ownerDetail: { select: { submittedAt: true, lockedAt: true, coordsLockedAt: true, corners: true, building: true } },
+    },
   });
   plots.sort((a, b) => comparePlotNumbers(a.number, b.number));
   return ok(plots);

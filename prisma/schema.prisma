@@ -49,6 +49,9 @@ model User {
   siteReports          SiteReport[]
   approvalsRequested   PendingFinancialApproval[] @relation("approvalRequester")
   approvalsDecided     PendingFinancialApproval[] @relation("approvalDecider")
+  plotDetailUnlocks PlotOwnerDetail[] @relation("PlotDetailUnlock")
+  plotCoordLocks    PlotOwnerDetail[] @relation("PlotCoordsLock")
+  geoFits           GeoFit[]
 }
 
 model Member {
@@ -94,6 +97,7 @@ model Member {
   tokens             MemberToken[]
   changeRequests     MemberChangeRequest[]
   supportTickets     SupportTicket[]
+  plotDetails PlotOwnerDetail[]
 }
 
 // Single-use links that let a member set their own portal password. Only the
@@ -154,6 +158,9 @@ model Project {
   thumbnail     String?
   timeline      String? // JSON string [{label, status, description, date}]
   plots         Plot[]
+  boundaries  FarmBoundary[]
+  features    PlanFeature[]
+  geoFits     GeoFit[]
 }
 
 model Plot {
@@ -176,6 +183,8 @@ model Plot {
   inquiries   Inquiry[]
 
   @@unique([projectId, number])
+  geometry    PlotGeometry?
+  ownerDetail PlotOwnerDetail?
 }
 
 // ---------- Sales pipeline ----------
@@ -880,4 +889,115 @@ model SecurityEvent {
   @@index([timestamp])
   @@index([severity])
   @@index([eventType])
+}
+
+// ---------- Geospatial ----------
+
+// One mapped shape per erf. Kept apart from Plot so a Plot read never depends on
+// this table existing (see lib/provision.js GEOSPATIAL_DDL). areaSqmMapped is
+// computed from the polygon; areaSqmSurveyed is only ever copied from the SG
+// diagram, and sizeSqm on Plot stays the figure the erf was sold as.
+model PlotGeometry {
+  id              Int       @id @default(autoincrement())
+  plotId          Int       @unique
+  plot            Plot      @relation(fields: [plotId], references: [id], onDelete: Cascade)
+  boundaryWkt     String // WKT POLYGON, EPSG:4326, longitude first — what every map draws
+  baseWkt         String? // the derived shape as imported; re-fits always start from this
+  centroidLat     Float
+  centroidLng     Float
+  areaSqmMapped   Float
+  areaSqmSurveyed Float?
+  geomSource      String    @default("DERIVED") // DERIVED | GPS | SURVEYED
+  geomNote        String?
+  geomVerifiedAt  DateTime?
+  importBatch     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @default(now()) @updatedAt
+}
+
+// The farm outline. More than one row is allowed so a surveyed boundary can be
+// added beside the derived one; readers take the best geomSource, newest first.
+model FarmBoundary {
+  id          Int      @id @default(autoincrement())
+  projectId   Int
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  wkt         String // WKT POLYGON, EPSG:4326
+  baseWkt     String?
+  areaHa      Float?
+  crs         String   @default("EPSG:4326") // what the source survey was done in, e.g. "Lo27 (Hartebeesthoek94)"
+  source      String // SG diagram number, file name, or "Satellite fit 2026-12-03"
+  geomSource  String   @default("DERIVED")
+  importBatch String?
+  createdAt   DateTime @default(now())
+
+  @@index([projectId])
+}
+
+// Roads, dams, open space and shaded areas from the plan, as real polygons. This
+// replaces PLAN_DECOR in lib/plan-layout.js once imported; PLAN_DECOR stays for
+// the legacy plan-pixel map.
+model PlanFeature {
+  id          Int      @id @default(autoincrement())
+  projectId   Int
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  kind        String // BOUNDARY_NOTE | ROAD | DAM | OPEN_SPACE | SHADED_AREA | UNNUMBERED_ERF
+  label       String?
+  wkt         String // WKT POLYGON, EPSG:4326
+  baseWkt     String?
+  widthM      Float? // roads only: the reserve width
+  geomSource  String   @default("DERIVED")
+  importBatch String?
+  createdAt   DateTime @default(now())
+
+  @@index([projectId])
+}
+
+// What a member enters about their own erf. Filled in once and locked on submit;
+// staff with plots:manage unlock it for another round. building and corners are
+// JSON strings validated by lib/owner-detail.js, matching how Member.beneficiaries
+// is stored. memberId is the holder at the time of entry, so a plot that changes
+// hands keeps the old detail visible to staff but never to the new member.
+model PlotOwnerDetail {
+  id           Int       @id @default(autoincrement())
+  plotId       Int       @unique
+  plot         Plot      @relation(fields: [plotId], references: [id], onDelete: Cascade)
+  memberId     Int
+  member       Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  building     String? // JSON: { widthM, depthM, storeys, roof, heightM, rotationDeg, offsetXM, offsetYM, use }
+  corners      String? // JSON: [{ label, readings: [{ lat, lng, accuracyM, at }] }]
+  notes        String?
+  modelUrl     String? // staff-only: link to a full 3D model or render
+  coordsLockedAt   DateTime? // set when staff lock the corners; members can never change them after
+  coordsLockedById Int?
+  coordsLockedBy   User?    @relation("PlotCoordsLock", fields: [coordsLockedById], references: [id], onDelete: SetNull)
+  submittedAt  DateTime?
+  lockedAt     DateTime?
+  unlockedAt   DateTime?
+  unlockedById Int?
+  unlockedBy   User?     @relation("PlotDetailUnlock", fields: [unlockedById], references: [id], onDelete: SetNull)
+  unlockNote   String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now()) @updatedAt
+
+  @@index([memberId])
+}
+
+// One row per re-fit of the derived map to the GPS-locked plots. With one or two
+// locked plots the fit is a similarity (move, turn, scale) so a single plot cannot
+// shear the estate; from three plots it is a full affine.
+model GeoFit {
+  id          Int      @id @default(autoincrement())
+  projectId   Int
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  kind        String // NONE | SIMILARITY | AFFINE
+  params      String // JSON coefficients in the local metre plane, with the origin
+  plotsUsed   Int
+  pairs       Int
+  rmsM        Float
+  maxShiftM   Float
+  createdById Int?
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@index([projectId])
 }

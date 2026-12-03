@@ -22,6 +22,7 @@ const NAV = [
   { href: "/portal/profile", label: "My Profile", Icon: UserIcon },
   { href: "/portal/beneficiaries", label: "My Beneficiaries", Icon: UsersIcon },
   { href: "/portal/plot", label: "My Plot Details", Icon: MapPinIcon },
+  { href: "/portal/site", label: "My Site in 3D", Icon: MapPinIcon },
   { href: "/portal/payments", label: "Payments & Statement", Icon: ReceiptIcon },
   { href: "/portal/documents", label: "My Certificate", Icon: DocumentIcon },
   { href: "/portal/support", label: "Contact the Trust", Icon: ChatIcon },

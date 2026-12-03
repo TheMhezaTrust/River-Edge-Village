@@ -1,17 +1,34 @@
 import { prisma } from "@/lib/prisma";
 import { guard, audit } from "@/lib/auth";
 import { ok, bad } from "@/lib/api";
-import { ensurePlotCertificateColumn, ensureMemberRecordColumns, ensureInquirySla } from "@/lib/provision";
+import { ensurePlotCertificateColumn, ensureMemberRecordColumns, ensureInquirySla, ensureGeospatialTables, ensurePlotOwnerDetailTable } from "@/lib/provision";
+import { seesMemberFinancials, MEMBER_CONTACT_SELECT } from "@/lib/popia";
 
 export async function GET(req, { params }) {
-  const { error } = await guard("plots:view");
+  const { user, error } = await guard("plots:view");
   if (error) return error;
   const { id } = await params;
-  // This read includes the full Inquiry rows, which now carry the SLA columns.
-  await Promise.all([ensurePlotCertificateColumn(), ensureMemberRecordColumns(), ensureInquirySla()]);
+  // The finance branch below includes the full Inquiry rows, which now carry the
+  // SLA columns, so ensureInquirySla has to run alongside the geometry tables.
+  await Promise.all([ensurePlotCertificateColumn(), ensureMemberRecordColumns(), ensureInquirySla(), ensureGeospatialTables(), ensurePlotOwnerDetailTable()]);
+  // plots:view reaches Operations / Site Manager, which may not see what a member
+  // owes. That role gets the holder as a contact (lib/popia.js) and no payments or
+  // inquiries — the same wall /api/members applies, here applied at the select so
+  // the fields never leave the database.
+  const full = seesMemberFinancials(user);
+  const { plots: _ignored, ...holderContact } = MEMBER_CONTACT_SELECT;
+  // Named fields, not `member: true`: the full row carries the password hash and the
+  // Blob URL of the member's photo, and neither may be fetched for a browser.
+  const holderFull = {
+    id: true, fullName: true, idNumber: true, dateOfBirth: true, gender: true, maritalStatus: true, nationality: true,
+    physicalAddress: true, postalAddress: true, phone: true, email: true, purchasePrice: true, purchaseDate: true,
+    paymentPlan: true, beneficiaries: true, notes: true, isActive: true, isArchived: true, createdAt: true,
+  };
   const plot = await prisma.plot.findUnique({
     where: { id: Number(id) },
-    include: { project: true, member: true, payments: { orderBy: { date: "desc" } }, inquiries: true },
+    include: full
+      ? { project: true, member: { select: holderFull }, payments: { orderBy: { date: "desc" } }, inquiries: true, geometry: true, ownerDetail: true }
+      : { project: { select: { id: true, name: true, slug: true } }, member: { select: holderContact }, geometry: true, ownerDetail: true },
   });
   if (!plot) return bad("Plot not found", 404);
   return ok(plot);
