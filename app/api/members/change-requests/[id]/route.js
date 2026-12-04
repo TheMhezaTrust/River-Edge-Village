@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { guard, audit, verifyConfirmToken } from "@/lib/auth";
 import { ok, bad } from "@/lib/api";
 import { ensureMemberAccessTables, ensureMemberRecordColumns } from "@/lib/provision";
+import { logSensitiveDataChange } from "@/lib/security-events";
+import { clientIp } from "@/lib/rate-limit";
 
 const CHANGEABLE_FIELDS = ["fullName", "idNumber", "beneficiaries"];
 
@@ -17,7 +19,7 @@ function beneficiaryWriteValue(proposedValue) {
 // Approving writes straight onto the member record, so it is one of the sensitive
 // staff actions that needs the operator to re-enter their password.
 export async function PUT(req, { params }) {
-  const { user, error } = await guard("members:manage");
+  const { user, error } = await guard("members:manage", { pathname: "/api/members/change-requests/[id]", method: "PUT" });
   if (error) return error;
 
   const { id } = await params;
@@ -67,6 +69,20 @@ export async function PUT(req, { params }) {
     from: request.currentValue,
     to: decision === "APPROVED" ? request.proposedValue : undefined,
   });
+
+  // Approving a beneficiary change rewrites who inherits the plot, so the before and
+  // after also go to the security log where the Security Center surfaces them.
+  if (request.field === "beneficiaries") {
+    await logSensitiveDataChange({
+      user,
+      action: `BENEFICIARIES_${decision}`,
+      entity: "Member",
+      entityId: request.memberId,
+      oldValue: { beneficiaries: request.currentValue ?? null },
+      newValue: decision === "APPROVED" ? { beneficiaries: request.proposedValue } : null,
+      ipAddress: clientIp(req),
+    });
+  }
 
   return ok(updated);
 }

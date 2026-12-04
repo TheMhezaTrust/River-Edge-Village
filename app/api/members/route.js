@@ -4,6 +4,7 @@ import { ok, bad, created } from "@/lib/api";
 import { memberPrice } from "@/lib/member-totals";
 import { ensureMemberRecordColumns } from "@/lib/provision";
 import { MEMBER_CONTACT_SELECT, seesMemberFinancials } from "@/lib/popia";
+import { parseCappedPagination, paged } from "@/lib/diode";
 
 function normalizeBeneficiaries(input) {
   if (Array.isArray(input)) return input;
@@ -13,6 +14,12 @@ function normalizeBeneficiaries(input) {
   } catch {}
   const [name, relation] = String(input).split(",").map((s) => s.trim());
   return name ? [{ name, relation: relation || "", share: "100%" }] : [];
+}
+
+function paymentStatus(price, totalPaid) {
+  if (price === 0) return "NONE";
+  if (totalPaid >= price) return "PAID";
+  return totalPaid > 0 ? "PARTIAL" : "OUTSTANDING";
 }
 
 // The list never renders a password hash or the profile photo — the photo is loaded
@@ -27,15 +34,40 @@ function withBalance(m) {
     price,
     totalPaid,
     outstandingBalance: outstanding,
-    paymentStatus: price === 0 ? "NONE" : outstanding === 0 ? "PAID" : totalPaid > 0 ? "PARTIAL" : "OUTSTANDING",
+    paymentStatus: paymentStatus(price, totalPaid),
   };
 }
 
+// The payment-status filter needs the derived price and paid totals, and those are
+// computed in JS by memberPrice() rather than in SQL. So the filter selects only the
+// ids and the three numbers behind the two figures — no name, no contact detail, no
+// ID number — works out which members match, and then fetches full rows for one page
+// of the surviving ids. The response stays inside the cap whatever the filter is.
+async function filterIdsByStatus(where, status) {
+  const rows = await prisma.member.findMany({
+    where,
+    select: { id: true, purchasePrice: true, plots: { select: { price: true } }, payments: { select: { amount: true } } },
+    orderBy: { fullName: "asc" },
+  });
+  return rows
+    .filter((m) => {
+      const price = memberPrice(m);
+      const totalPaid = m.payments.reduce((s, p) => s + p.amount, 0);
+      return paymentStatus(price, totalPaid) === status;
+    })
+    .map((m) => m.id);
+}
+
+// Paginated by design: no single response may carry more than MAX_PAGE_SIZE member
+// rows, so the roster cannot be lifted in one request. Search, the archived flag and
+// the payment-status filter are all resolved on the server, because a client-side
+// filter over one page would only ever be a filter over that page.
 export async function GET(req) {
-  const { user, error } = await guard("members:view");
+  const { user, error } = await guard("members:view", { pathname: "/api/members", method: "GET" });
   if (error) return error;
   const sp = req.nextUrl.searchParams;
   const q = (sp.get("q") || "").trim();
+  const { page, pageSize, skip, take } = parseCappedPagination(sp);
 
   // POPIA. A role that cannot see financials gets a contact list built from a
   // narrower query, not the full row with fields removed afterwards: the excluded
@@ -45,12 +77,11 @@ export async function GET(req) {
     // No idNumber term: searching on it would let the caller confirm an ID number
     // against a name, which is the one thing the projection exists to withhold.
     if (q) where.OR = [{ fullName: { contains: q } }, { email: { contains: q } }, { phone: { contains: q } }];
-    const contacts = await prisma.member.findMany({
-      where,
-      select: MEMBER_CONTACT_SELECT,
-      orderBy: { fullName: "asc" },
-    });
-    return ok(contacts);
+    const [contacts, total] = await Promise.all([
+      prisma.member.findMany({ where, select: MEMBER_CONTACT_SELECT, orderBy: { fullName: "asc" }, skip, take }),
+      prisma.member.count({ where }),
+    ]);
+    return ok(paged(contacts, { page, pageSize }, total));
   }
 
   // The active list hides archived members; ?archived=true returns only those.
@@ -61,12 +92,30 @@ export async function GET(req) {
   // so on a cold start the columns have to exist before this query rather than merely
   // having been asked for.
   await ensureMemberRecordColumns();
-  const members = await prisma.member.findMany({
-    where,
-    include: { plots: true, payments: true },
-    orderBy: { fullName: "asc" },
-  });
-  return ok(members.map(withBalance));
+
+  const status = (sp.get("status") || "ALL").toUpperCase();
+  const filtered = status !== "ALL" ? await filterIdsByStatus(where, status) : null;
+
+  const pageWhere = filtered ? { id: { in: filtered.slice(skip, skip + take) } } : where;
+  const [rows, total] = await Promise.all([
+    prisma.member.findMany({
+      where: pageWhere,
+      include: { plots: true, payments: true },
+      orderBy: { fullName: "asc" },
+      // With a status filter the id list is already sliced, so skip/take would cut
+      // into it a second time.
+      ...(filtered ? {} : { skip, take }),
+    }),
+    filtered ? Promise.resolve(filtered.length) : prisma.member.count({ where }),
+  ]);
+
+  // findMany({ id: { in: [...] } }) comes back in primary-key order, not the order
+  // the ids were collected in, so the page is re-sorted to keep the A-Z listing.
+  const ordered = filtered
+    ? filtered.slice(skip, skip + take).map((id) => rows.find((r) => r.id === id)).filter(Boolean)
+    : rows;
+
+  return ok(paged(ordered.map(withBalance), { page, pageSize }, total));
 }
 
 export async function POST(req) {

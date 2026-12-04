@@ -3,6 +3,7 @@ import { getActivePortalMember, unauthorized } from "@/lib/auth";
 import { ok, bad } from "@/lib/api";
 import { ensureSupportDeskTables } from "@/lib/provision";
 import { MEMBER_TICKET_SELECT } from "@/lib/support";
+import { logIdorAttempt } from "@/lib/security-events";
 
 export async function GET(req, { params }) {
   const member = await getActivePortalMember();
@@ -18,6 +19,14 @@ export async function GET(req, { params }) {
   });
   // Reported as missing rather than forbidden: a 403 would confirm that the ticket
   // belonging to somebody else actually exists.
-  if (!ticket) return bad("Ticket not found", 404);
+  if (!ticket) {
+    const other = await prisma.supportTicket
+      .findUnique({ where: { id: Number(id) }, select: { memberId: true } })
+      .catch(() => null);
+    if (other && other.memberId !== member.id) {
+      await logIdorAttempt({ member, pathname: `/api/portal/support/${id}`, resourceId: id, ownerMemberId: other.memberId });
+    }
+    return bad("Ticket not found", 404);
+  }
   return ok(ticket);
 }

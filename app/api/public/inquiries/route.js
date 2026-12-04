@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { ok, bad, created } from "@/lib/api";
 import { TRUST } from "@/lib/contact";
 import { sendMail } from "@/lib/email";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 const KIND_LABELS = {
   CONTACT: "contact form message",
@@ -37,6 +38,14 @@ async function notifyOffice({ inquiry, kind, name, email, phone, plotLabel, deta
 
 // Public form submissions: express interest, contact, register interest, schedule viewing
 export async function POST(req) {
+  // An unauthenticated form that writes a row and sends an email on every hit, so it
+  // is capped per visitor rather than trusting people to behave.
+  const limited = rateLimit(`public-inquiry:${clientIp(req)}`, { limit: 6, windowMs: 15 * 60_000 });
+  if (!limited.allowed) {
+    const minutes = Math.max(1, Math.ceil(limited.retryAfterSeconds / 60));
+    return bad(`Too many submissions. Please try again in ${minutes} minute(s).`, 429);
+  }
+
   try {
     const b = await req.json();
     const kind = b.kind || "INTEREST";

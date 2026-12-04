@@ -62,6 +62,12 @@ function plotsPageAllowed(pathname) {
 // Creating, deleting, reassigning and emailing a lead all stay behind
 // inquiries:manage, and converting one to a member behind members:manage, so each
 // of those routes still refuses this role on its own guard.
+//
+// One consequence worth knowing: a refusal that happens here never reaches a route
+// handler, so it is not written to the security log. Denials recorded by guard() in
+// lib/auth.js — the large majority — are logged; a PLOTS request stopped by this
+// list is answered 403 and leaves no SecurityEvent row, because the Edge runtime
+// this runs in cannot reach Prisma.
 const PLOTS_BLOCKED_API = [
   "/api/members",
   "/api/finance",
@@ -70,6 +76,7 @@ const PLOTS_BLOCKED_API = [
   "/api/member-documents",
   "/api/reports",
   "/api/admin",
+  "/api/security",
 ];
 
 // The single opening in the /api/members block: reading the list and reading one

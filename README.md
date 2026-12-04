@@ -177,7 +177,7 @@ Defined in `lib/roles.js`. Every staff role except Operations / Site Manager can
 - **Administrator** (Bongani Sifiniza) — everything, including user management, settings, the audit log and the Site Reports feed
 - **Finance Admin** *(designated by the Main Administrator — not yet assigned to a person)* — everything Finance & Member Records can, plus the formal books (`finance:admin`): budget jars and their percentages, expenses, closing accounting periods, posting adjustments, distributions and opening balances
 - **Finance & Member Records** (Thandile Sifiniza, Sisanda Toni, Nokuthula Gedle) — changes to finances, payroll, member/customer records, inquiries, **plot records** (erf number, size, availability, price, block and date of purchase), the document library and member communications; everything else read-only. The plot **map position is not editable by anybody** — see below
-- **Operations / Site Manager** (Sipho Jauka, Sydney Velapi, Lihle Jacob) — the only role built on an explicit allowlist instead of the workstation-wide `:view` set, for POPIA: the Trust's financial records must be unreachable, not merely unlinked, and member records reachable only as a contact list (see below). Its sidebar holds **Dashboard** (plot and task figures only — no money cards, no sales trend, no audit feed, no quick actions; `/api/dashboard/stats` does not even run those queries for this role), **Members** (name, cell number, email and plot number only), **Plots** (read-only), **Projects** (read-only), **Site Reports**, **Inquiries** (read the incoming leads, move them to Contacted and add staff notes), **Departments** (read-only), **Tasks**, **Communication** (internal messages and announcements, read-only), **Support Inbox** and **Website Content** (read-only). The four read-only context modules are there because the job needs them — what is being built, which government department is being chased, what the office has announced and what the Trust advertises — and none of them holds member records or Trust financials. Inquiries holds prospective buyers rather than members, so it is open too, but only as far as `inquiries:progress` allows (below). The Finance, Reports, Photo Gallery, Ad Manager and Traffic Analytics tabs are hidden, and `middleware.js` is the second wall: typing `/workstation/finance` or any other unlisted workstation URL redirects to the dashboard, while `/api/finance`, `/api/payments`, `/api/documents`, `/api/member-documents`, `/api/reports` and `/api/admin` answer 403 — as does everything under `/api/members` except the two GET reads that build the contact list. **Settings is in its sidebar but opens on the Profile tab alone** — own details and change password, nothing else: the page filters its tab bar on `users:view` / `audit:view`, so the staff directory, the role matrix and the audit trail are not rendered for this role (and `/api/admin/*` 403s behind them), and the raw permission strings on the profile are withheld from it too. Its three writes are logging ground work in **Site Reports** (`sitereports:view` + `sitereports:manage`, scoped to its own reports), replying to the **Plot Sales & Viewing** tickets routed to it (`support:manage`), and moving an **Inquiry** to Contacted or Closed with a staff note (`inquiries:progress`); every other module it opens is read-only because its writes are gated on a `:manage` permission the role does not hold — Website Content's on `settings:manage`, Projects' on `projects:manage`, Departments' on `departments:manage`, Communication's on `communication:manage` / `announcements:manage`
+- **Operations / Site Manager** (Sipho Jauka, Sydney Velapi, Lihle Jacob) — the only role built on an explicit allowlist instead of the workstation-wide `:view` set, for POPIA: the Trust's financial records must be unreachable, not merely unlinked, and member records reachable only as a contact list (see below). Its sidebar holds **Dashboard** (plot and task figures only — no money cards, no sales trend, no audit feed, no quick actions; `/api/dashboard/stats` does not even run those queries for this role), **Members** (name, cell number, email and plot number only), **Plots** (read-only), **Projects** (read-only), **Site Reports**, **Inquiries** (read the incoming leads, move them to Contacted and add staff notes), **Departments** (read-only), **Tasks**, **Communication** (internal messages and announcements, read-only), **Support Inbox** and **Website Content** (read-only). The four read-only context modules are there because the job needs them — what is being built, which government department is being chased, what the office has announced and what the Trust advertises — and none of them holds member records or Trust financials. Inquiries holds prospective buyers rather than members, so it is open too, but only as far as `inquiries:progress` allows (below). The Finance, Reports, Photo Gallery, Ad Manager, Traffic Analytics and Security Center tabs are hidden, and `middleware.js` is the second wall: typing `/workstation/finance` or any other unlisted workstation URL redirects to the dashboard, while `/api/finance`, `/api/payments`, `/api/documents`, `/api/member-documents`, `/api/reports`, `/api/admin` and `/api/security` answer 403 — as does everything under `/api/members` except the two GET reads that build the contact list. **Settings is in its sidebar but opens on the Profile tab alone** — own details and change password, nothing else: the page filters its tab bar on `users:view` / `audit:view`, so the staff directory, the role matrix and the audit trail are not rendered for this role (and `/api/admin/*` 403s behind them), and the raw permission strings on the profile are withheld from it too. Its three writes are logging ground work in **Site Reports** (`sitereports:view` + `sitereports:manage`, scoped to its own reports), replying to the **Plot Sales & Viewing** tickets routed to it (`support:manage`), and moving an **Inquiry** to Contacted or Closed with a staff note (`inquiries:progress`); every other module it opens is read-only because its writes are gated on a `:manage` permission the role does not hold — Website Content's on `settings:manage`, Projects' on `projects:manage`, Departments' on `departments:manage`, Communication's on `communication:manage` / `announcements:manage`
 
 The role key in the database and in `lib/roles.js` is still `PLOTS`; only the label changed. Live staff rows store the key, so renaming it would have needed a data migration for no gain.
 
@@ -195,21 +195,22 @@ Every role except Operations / Site Manager can read the task list, the staff di
 
 One staff account is designated the **Main Administrator** (`SUPER_ADMIN_EMAIL`, default `bongani.sifiniza@themhezatrust.local` — see `lib/super-admin.js`). The role is written to the database automatically the first time that account signs in or opens the workstation. There is no UI control for it: no administrator can grant it to someone else, take it away, or deactivate that account from Settings → Users.
 
-It is deliberately invisible — the role label is **"Administrator"**, identical to any other administrator, on both the public website and the workstation. Only two things differ, for this account alone:
+It is deliberately invisible — the role label is **"Administrator"**, identical to any other administrator, on both the public website and the workstation. Only three things differ, for this account alone (the first two shared with the Software Owner):
 
 - **Traffic Analytics** (`/workstation/analytics`) — public-website traffic: unique visitors and page views for today / this week / this month / this year, a 30-day trend chart and a most-visited-pages breakdown (recharts). The sidebar link renders only for this account; everyone else, including other administrators, gets a 404 on the route.
+- **Security Center** (`/workstation/security`) — the append-only security event log; see "Security wall" above. Same 404 behaviour for every other role.
 - **Security-question password recovery** — below.
 
 ### Software Owner (View963 Tech) — backend-only, read-only
 
 One account is designated the **Software Owner** (`VIEW963_OWNER_EMAIL` / `VIEW963_OWNER_PASSWORD` in Vercel — see `lib/owner-account.js`). It outranks the Main Administrator in seniority and is created automatically the first time that email address signs in; it is never listed in Settings → Users (it is masked as "Administrator" in the staff directory) and no administrator can edit it, reset its password or delete it.
 
-The role is an **auditing** role. It carries every `:view` permission and no write permission at all, so each module opens — Members, Finance, Plots, Projects, Site Reports, Inquiries, Departments, Tasks, Communication, Support Inbox, Reports, Website Content, Photo Gallery, Traffic Analytics, Settings — with every Save / Edit / Delete / Approve control hidden. Two layers enforce it:
+The role is an **auditing** role. It carries every `:view` permission and no write permission at all, so each module opens — Members, Finance, Plots, Projects, Site Reports, Inquiries, Departments, Tasks, Communication, Support Inbox, Reports, Website Content, Photo Gallery, Traffic Analytics, Security Center, Settings — with every Save / Edit / Delete / Approve control hidden. Two layers enforce it:
 
 - **RBAC** — `guard("resource:manage")` rejects every write, and the UI hides controls the role cannot use. A handful of controls were never permission-gated (composing an internal message, marking notifications read, the Website Content and Photo Gallery save/upload buttons), so those are hidden explicitly on the role.
 - **`middleware.js`** — an Edge catch-all on `/api/*` that returns `403` for any non-`GET` request from this role outside `/api/ads` and `/api/auth`. It covers routes that were only ever guarded by a `:view` permission, so adding one later cannot quietly open a write path.
 
-Its one writable module is the **Ad Manager** (`/workstation/ads`, sidebar tab visible to this role alone — everyone else gets a 404):
+Its one writable module is the **Ad Manager** (`/workstation/ads`, whose sidebar tab is visible to this role alone — everyone else gets a 404). Along with Traffic Analytics it is one of only two places the owner sees that an ordinary administrator does not, the other being the Security Center, which the owner shares with the Main Administrator and can read but never write:
 
 - Advertisements: company name, contact person / phone / email, destination URL, an image uploaded straight to Vercel Blob (`/api/ads/upload`, presigned, 20 MB, `image/*`), display order, live/paused, notes, and a **display duration** in milliseconds (default `3000`).
 - Ad revenue: payments recorded per advertiser as *Received* or *Invoiced*, with a cash-flow dashboard (received, outstanding, this month vs last, booked all-time). This is a separate tracker — ad money is deliberately **not** posted to the Trust's `Income` / ledger tables.
@@ -279,6 +280,40 @@ and redeploy — Vercel bakes environment values into a deployment, so the chang
 
 Once a send succeeds, work through the delivery step in the post-deploy checklist below — and check the spam folder, since a newly verified domain starts with no sending reputation.
 
+## Security wall (data diode + monitoring)
+
+Two separate controls, both assuming a signed-in session is already compromised rather than assuming it is honest.
+
+### The data diode (`lib/diode.js`)
+
+- **No bulk export.** There is no route that returns the Member or Payment tables as a whole. The Export-CSV buttons on Members and Reports were removed rather than left behind a permission, so the app offers no download path at all — the owner extracts data by logging into Neon and Vercel directly. The finance CSV/IT3(t) exports stay, because they are period-scoped ledger and distribution reports carrying no Member or Payment rows.
+- **Hard page-size cap.** `MAX_PAGE_SIZE = 50`, applied by `parseCappedPagination()` on `GET /api/members` and `GET /api/finance/payments`. Both answer with `{ data, page, pageSize, total, totalPages }` and both pages of the UI (`Pager` in `components/ws/common.jsx`) drive it. Search, the archived flag and the payment-status filter all resolve server-side, so a filter can never be applied to only the page on screen.
+- **Aggregate endpoints stay uncapped on purpose.** `/api/reports/summary` and `/api/dashboard/stats` return computed Trust-wide numbers and no per-record PII; capping them would silently produce wrong financial figures. `/api/finance/payments` follows the same rule for its summary cards — the totals are summed server-side over every member and returned as numbers alongside the page, while the row list itself is capped.
+- **Outbound allowlist.** `safeFetch()` is the only function permitted to make a server-side HTTP request, and it throws `OutboundBlockedError` for anything not on the list: `api.resend.com`, `api.deepseek.com`, `*.blob.vercel-storage.com`, plus the host of `LLM_BASE_URL` when set. Non-HTTPS is refused outright. All four call sites use it (`lib/email.js`, `lib/member-photo.js`, `lib/member-documents.js`, `app/api/chat/route.js`).
+
+  Be honest about what this is: a choke point, not a sandbox. Code that calls global `fetch` directly still works. What it buys is that every legitimate destination lives in one file and fails closed by default, so a new integration cannot quietly open a channel.
+
+### Security monitoring (`lib/security-events.js`, `/workstation/security`)
+
+The `SecurityEvent` table (id, timestamp, eventType, severity, userId, ipAddress, details JSON) is **append-only**: no route or screen updates or deletes a row, for any role including the Main Administrator. Rows can only be removed in the database by the owner. `userId` carries no foreign key, so an entry outlives the account it names. It is separate from the hash-chained `AuditLog` — the audit trail records *what a known user changed*; this records *attempts and anomalies*, most of which have no user at all.
+
+| Trigger | Event | Severity |
+|---|---|---|
+| Wrong password / unknown account / inactive account, staff or member sign-in | `LOGIN_FAILED` | LOW |
+| More than 5 failed sign-ins for one identifier in 15 minutes | `LOGIN_BRUTE_FORCE` | HIGH |
+| A signed-in user reaches a route their role forbids (logged inside `guard()`) | `UNAUTHORIZED_ACCESS` | HIGH |
+| A member asks for another member's document or support ticket | `IDOR_ATTEMPT` | HIGH |
+| Recording, correcting or deleting a payment; changing beneficiaries or a purchase price | `SENSITIVE_DATA_CHANGE` | MEDIUM |
+| `safeFetch()` refuses a destination | `OUTBOUND_BLOCKED` | HIGH |
+
+The brute-force count is read from the database, not from process memory, so it holds across serverless instances instead of resetting on every cold start, and only one escalation is written per window. Sensitive-change events carry the old and new values.
+
+**Security Center** (`/workstation/security`, `components/ws/SecurityCenter.jsx`) is readable by the **Main Administrator** and the **Software Owner** only (`security:view`, held by no other role); everyone else gets a 404 on the page and a 403 from `GET /api/security/events`. There is no `security:manage` permission at all, because nothing may edit the log. The page shows a red alert box when any HIGH event landed in the last 24 hours, a green all-clear otherwise, and below it a colour-coded table — red / orange / green for HIGH / MEDIUM / LOW — with filters on severity, event type and period, expandable per-row details, and a Refresh button.
+
+**Known gap, stated plainly.** `middleware.js` runs on the Edge and cannot import Prisma, so a request it refuses for Operations / Site Manager is answered 403 *before* any route guard runs and is therefore **not** written to the security log. Guard-level denials — the large majority, including every `members:manage`, `users`, `settings`, `audit` and `plots:manage` attempt — are logged.
+
+Rate limiting sits alongside all of this: staff sign-in (8 per 5 minutes per IP+email), member sign-in (8 per 5 minutes), the public contact form (6 per 15 minutes per IP), the assistant (30 per 10 minutes per IP) and portal support replies (20 per hour). `clientIp()` in `lib/rate-limit.js` reads the **last** `x-forwarded-for` entry, because that is the hop Vercel appends and therefore the one a client cannot forge.
+
 ## Financial ledger & fund accounting
 
 Under the operational Income/Expense records sits a formal double-entry ledger (`lib/ledger.js`, reports in `lib/reports.js`). Every income row, expense, distribution, opening-balance sheet and adjustment posts as a balanced `Transaction` with `JournalLine`s against a 25-account chart of accounts (codes 1000–5950, seeded once and marked `isSystem` so they can be renamed but never deleted). `txnNo` is the unique Transaction ID (`INC-`/`EXP-`/`OPN-`/`ADJ-`/`DIS-`) that appears on every statement and export. A transaction that does not balance is rejected before it is written.
@@ -310,17 +345,21 @@ app/
     (app)/           # authenticated shell (sidebar + notifications)
       page.jsx       # dashboard (stats, charts, quick actions)
       analytics/     # public-website traffic (Main Administrator only)
+      security/      # Security Center — event log (Main Administrator + Software Owner)
       members/ plots/ finance/ documents/ departments/
       inquiries/ tasks/ communication/ support/ reports/ settings/
       ads/           # Ad Manager (Software Owner only)
   api/               # route handlers (auth, portal, public, members, plots,
                      # finance, documents, departments, inquiries, tasks,
-                     # communication, support, admin, dashboard, reports, track)
+                     # communication, support, admin, dashboard, reports,
+                     # security, track)
 components/          # shared UI: ui.jsx, PlotMap.jsx, InterestForm.jsx, site/, ws/,
                      # portal/ (shell, icons, profile + statement widgets)
 lib/                 # prisma.js, provision.js (runtime CREATE TABLE), auth.js
                      # (JWT/RBAC server), roles.js (client-safe), super-admin.js,
                      # security-questions.js, rate-limit.js, analytics.js,
+                     # diode.js (outbound allowlist + page-size cap),
+                     # security-events.js (security log),
                      # email.js (Resend transport), api-client.js, contact.js
                      # (Trust details), files.js (authenticated
                      # download URLs), format.js, plan-layout.js, uploads.js

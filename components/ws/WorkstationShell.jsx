@@ -24,6 +24,9 @@ const NAV = [
   { href: "/workstation/reports", label: "Reports", icon: "📈", perm: "reports:view" },
   { href: "/workstation/ads", label: "Ad Manager", icon: "📣", perm: "ads:view" },
   { href: "/workstation/analytics", label: "Traffic Analytics", icon: "🌐", perm: null, restricted: true },
+  // security:view is held by the Main Administrator and the software owner only, so
+  // the permission alone hides the tab from every other role.
+  { href: "/workstation/security", label: "Security Center", icon: "🛡️", perm: "security:view" },
   { href: "/workstation/content", label: "Website Content", icon: "📝", perm: "content:view" },
   { href: "/workstation/gallery", label: "Photo Gallery", icon: "🖼️", perm: "gallery:view" },
   // Settings is every role's own profile and password, so the tab is open to all;

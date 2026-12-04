@@ -4,6 +4,7 @@ import { ok, bad } from "@/lib/api";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { ensureSupportDeskTables } from "@/lib/provision";
 import { normalizeMessage, MEMBER_TICKET_SELECT } from "@/lib/support";
+import { logIdorAttempt } from "@/lib/security-events";
 
 // A member writing again inside a thread they opened. The ticket goes back to OPEN,
 // because a follow-up means the Trust owes another answer.
@@ -24,7 +25,15 @@ export async function POST(req, { params }) {
     where: { id: Number(id), memberId: member.id },
     select: { id: true, department: true, assignees: { select: { userId: true } } },
   });
-  if (!ticket) return bad("Ticket not found", 404);
+  if (!ticket) {
+    const other = await prisma.supportTicket
+      .findUnique({ where: { id: Number(id) }, select: { memberId: true } })
+      .catch(() => null);
+    if (other && other.memberId !== member.id) {
+      await logIdorAttempt({ member, pathname: `/api/portal/support/${id}/reply`, resourceId: id, ownerMemberId: other.memberId });
+    }
+    return bad("Ticket not found", 404);
+  }
 
   const updated = await prisma.supportTicket.update({
     where: { id: ticket.id },

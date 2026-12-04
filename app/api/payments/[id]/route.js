@@ -5,6 +5,8 @@ import { ensureMemberRecordColumns } from "@/lib/provision";
 import { incomeDescription } from "@/lib/payment-income";
 import { METHOD_LABELS } from "@/lib/format";
 import { resyncIncomeTransaction, deleteSourceTransaction, assertPeriodOpen } from "@/lib/ledger";
+import { logSensitiveDataChange } from "@/lib/security-events";
+import { clientIp } from "@/lib/rate-limit";
 
 // A locked accounting period cannot be edited, so both handlers check the lock and
 // turn it into a 409 rather than letting the write through.
@@ -129,6 +131,17 @@ export async function PUT(req, { params }) {
     after: data,
     incomeSynced: Boolean(payment.income),
   });
+  // The hash-chained audit trail answers "what changed"; this row answers "who was
+  // watching the money", which is what the Security Center surfaces.
+  await logSensitiveDataChange({
+    user,
+    action: "PAYMENT_CORRECTED",
+    entity: "Payment",
+    entityId: payment.id,
+    oldValue: before,
+    newValue: data,
+    ipAddress: clientIp(req),
+  });
   // incomeSynced is false for payments captured before the link existed: their income
   // row cannot be matched reliably, so Finance has to correct that one by hand.
   return ok({ ...updated, incomeSynced: Boolean(payment.income) });
@@ -159,6 +172,21 @@ export async function DELETE(req, { params }) {
     date: payment.date,
     reference: payment.reference,
     incomeDeleted: Boolean(payment.income),
+  });
+  await logSensitiveDataChange({
+    user,
+    action: "PAYMENT_DELETED",
+    entity: "Payment",
+    entityId: payment.id,
+    oldValue: {
+      memberId: payment.memberId,
+      amount: payment.amount,
+      date: payment.date,
+      method: payment.method,
+      reference: payment.reference,
+    },
+    newValue: null,
+    ipAddress: clientIp(req),
   });
   return ok({ ok: true, incomeSynced: Boolean(payment.income) });
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api-client";
 import { useFetch, LoadingBlock, ErrorBlock, ConfirmButton } from "@/components/ws/common";
 import { usePermissions, ReadOnlyNote } from "@/components/ws/permissions";
@@ -28,7 +28,6 @@ export default function DistributionsTab() {
   const canEdit = can("finance:admin");
 
   const { data: distributions, loading, error, reload } = useFetch("/api/finance/distributions");
-  const { data: members } = useFetch("/api/members");
   const [addOpen, setAddOpen] = useState(false);
   const [notice, setNotice] = useState(null);
 
@@ -108,7 +107,6 @@ export default function DistributionsTab() {
       <DistributionModal
         open={addOpen}
         onClose={() => setAddOpen(false)}
-        members={members || []}
         onDone={() => { reload(); setNotice({ type: "success", text: "Distribution recorded and posted to the ledger." }); }}
       />
     </div>
@@ -222,15 +220,32 @@ function It3tPanel() {
   );
 }
 
-function DistributionModal({ open, onClose, members, onDone }) {
+function DistributionModal({ open, onClose, onDone }) {
   const today = () => new Date().toISOString().slice(0, 10);
   const blank = () => ({ date: today(), recipientName: "", recipientIdNumber: "", memberId: "", amount: "", nature: "INCOME_DISTRIBUTION", note: "" });
   const [form, setForm] = useState(blank());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const [memberQuery, setMemberQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => setDebouncedQuery(memberQuery.trim()), 300);
+    return () => clearTimeout(t);
+  }, [memberQuery, open]);
+
+  // The members API caps every response at 50 records (lib/diode.js), so this picker
+  // searches server-side instead of offering the whole roster in one dropdown.
+  const { data: memberPage } = useFetch(
+    `/api/members?pageSize=50${debouncedQuery ? `&q=${encodeURIComponent(debouncedQuery)}` : ""}`,
+    [debouncedQuery],
+    open,
+  );
+  const members = memberPage?.data ?? [];
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  function close() { setForm(blank()); setErr(null); onClose(); }
+  function close() { setForm(blank()); setErr(null); setMemberQuery(""); setDebouncedQuery(""); onClose(); }
 
   function pickMember(e) {
     const id = e.target.value;
@@ -277,10 +292,21 @@ function DistributionModal({ open, onClose, members, onDone }) {
           <input className="input" type="number" min="0.01" step="0.01" required value={form.amount} onChange={set("amount")} />
         </Field>
         <Field label="Link to a member (optional)" className="sm:col-span-2">
+          <input
+            className="input mb-2"
+            value={memberQuery}
+            onChange={(e) => setMemberQuery(e.target.value)}
+            placeholder="Search the roster by name, email, phone or ID…"
+            aria-label="Search members to link"
+          />
           <select className="input" value={form.memberId} onChange={pickMember}>
             <option value="">— Not linked / external beneficiary —</option>
+            {form.memberId && !members.some((m) => String(m.id) === form.memberId) && (
+              <option value={form.memberId}>{form.recipientName}</option>
+            )}
             {members.map((m) => <option key={m.id} value={m.id}>{m.fullName}{m.idNumber ? ` (${m.idNumber})` : ""}</option>)}
           </select>
+          <p className="text-xs text-gray-400 mt-1">{members.length} member(s) shown. Narrow the search to find someone else.</p>
         </Field>
         <Field label="Recipient name" required>
           <input className="input" required value={form.recipientName} onChange={set("recipientName")} placeholder="Beneficiary full name" />

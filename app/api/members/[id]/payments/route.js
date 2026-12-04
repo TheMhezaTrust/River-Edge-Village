@@ -4,10 +4,12 @@ import { ok, bad, created } from "@/lib/api";
 import { ensureMemberRecordColumns } from "@/lib/provision";
 import { incomeDescription, INCOME_PROJECT } from "@/lib/payment-income";
 import { ledgerReady, postIncome, splitIntoJars, assertPeriodOpen } from "@/lib/ledger";
+import { logSensitiveDataChange } from "@/lib/security-events";
+import { clientIp } from "@/lib/rate-limit";
 
 // Record a payment for a member
 export async function POST(req, { params }) {
-  const { user, error } = await guard("finance:manage");
+  const { user, error } = await guard("finance:manage", { pathname: "/api/members/[id]/payments", method: "POST" });
   if (error) return error;
   const { id } = await params;
   try {
@@ -55,6 +57,15 @@ export async function POST(req, { params }) {
     });
     await prisma.notification.create({ data: { text: `Payment received: R${amount.toLocaleString("en-ZA")} from ${member.fullName}`, type: "PAYMENT" } });
     await audit(user, "PAYMENT_RECORDED", "Payment", payment.id, { memberId: member.id, amount });
+    await logSensitiveDataChange({
+      user,
+      action: "PAYMENT_RECORDED",
+      entity: "Payment",
+      entityId: payment.id,
+      oldValue: null,
+      newValue: { memberId: member.id, amount, date: payment.date, method: payment.method, reference: payment.reference, plotId: payment.plotId },
+      ipAddress: clientIp(req),
+    });
     return created({ ...payment, incomeId: income.id });
   } catch (e) {
     if (e.code === "PERIOD_LOCKED") return bad(e.message, 409);

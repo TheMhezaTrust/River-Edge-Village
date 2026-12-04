@@ -4,12 +4,14 @@ import { startPortalSession } from "@/lib/auth";
 import { ok, bad } from "@/lib/api";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { ensureMemberAccessTables } from "@/lib/provision";
+import { logFailedLogin } from "@/lib/security-events";
 
 export async function POST(req) {
+  const ip = clientIp(req);
   try {
     const { email, password } = await req.json();
     const address = String(email || "").toLowerCase().trim();
-    const limited = rateLimit(`portal-login:${clientIp(req)}:${address}`, { limit: 8, windowMs: 5 * 60_000 });
+    const limited = rateLimit(`portal-login:${ip}:${address}`, { limit: 8, windowMs: 5 * 60_000 });
     if (!limited.allowed) {
       const minutes = Math.max(1, Math.ceil(limited.retryAfterSeconds / 60));
       return bad(`Too many sign-in attempts. Please try again in ${minutes} minute(s).`, 429);
@@ -18,9 +20,18 @@ export async function POST(req) {
     await ensureMemberAccessTables();
     const member = await prisma.member.findUnique({ where: { email: address } });
     if (!member || !member.password || !(await bcrypt.compare(password || "", member.password))) {
+      // userId stays null on a portal failure: SecurityEvent.userId refers to a
+      // staff User row, and a member id in that column would point at the wrong
+      // person. The email address identifies the member, and it is what the
+      // brute-force counter is keyed on.
+      const reason = !member ? "unknown-account" : !member.password ? "no-password-set" : "wrong-password";
+      await logFailedLogin({ scope: "portal", identifier: address, ipAddress: ip, reason });
       return bad("Invalid email or password", 401);
     }
-    if (!member.isActive) return bad("This member account is inactive. Please contact the Trust office.", 403);
+    if (!member.isActive) {
+      await logFailedLogin({ scope: "portal", identifier: address, ipAddress: ip, reason: "inactive-account" });
+      return bad("This member account is inactive. Please contact the Trust office.", 403);
+    }
 
     await startPortalSession(member);
     // Best-effort: a failed timestamp must not cost the member their session.

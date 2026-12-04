@@ -34,42 +34,11 @@ export default function ReportsPage() {
     { name: "Outstanding", value: memberStats.outstanding },
   ].filter((d) => d.value > 0);
 
-  function exportCsv() {
-    const headers = ["Metric", "Value"];
-    const rows = [
-      ["Total Income", totals.income],
-      ["Total Expenses", totals.expenses],
-      ["Payments Collected", totals.collected],
-      ["Plots Sold", totals.plotsSold],
-      ["Plots Reserved", totals.plotsReserved],
-      ["Plots Available", totals.plotsAvailable],
-      ["Inquiries — Total", inquiryStats.total],
-      ["Inquiries — New", inquiryStats.new],
-      ["Inquiries — Contacted", inquiryStats.contacted],
-      ["Inquiries — Converted", inquiryStats.converted],
-      ["Inquiries — Closed", inquiryStats.closed],
-      ["Inquiry Conversion Rate %", inquiryStats.conversionRate],
-      ["Members — Paid", memberStats.paid],
-      ["Members — Partial", memberStats.partial],
-      ["Members — Outstanding", memberStats.outstanding],
-      ...sales.map((s) => [`Sales ${s.key}`, s.amount]),
-      ...Object.entries(expenseByCategory).map(([c, v]) => [`Expense ${c}`, v]),
-    ];
-    const csv = [headers, ...rows].map((r) => r.map((c) => `"${String(c).replaceAll('"', '""')}"`).join(",")).join("\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `mheza-report-summary-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
   return (
     <div className="space-y-6">
       <PageHeader
         title="Reporting"
         subtitle="Trust-wide performance: sales, inquiries, member payments and expenses"
-        actions={<button className="btn-outline btn-sm" onClick={exportCsv}>Export summary CSV</button>}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">

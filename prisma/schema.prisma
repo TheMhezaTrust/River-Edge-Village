@@ -728,3 +728,27 @@ model SiteReport {
   @@index([createdById])
   @@index([workDate])
 }
+
+// Security monitoring. Distinct from AuditLog on purpose: the audit trail records
+// what a known user changed and is hash-chained for tamper evidence, while this
+// records attempts and anomalies — many of which have no user at all, because the
+// whole point is to capture the failed login and the forbidden route hit. There is
+// deliberately no update or delete path anywhere in the app, so the log cannot be
+// edited from the workstation it is monitoring. userId is a plain column with no
+// foreign key, for the same reason AuditLog's is nullable: the log must outlive
+// the account it is reporting on rather than being rewritten when that account is
+// deleted. Auto-provisioned at runtime (lib/provision.js) so no manual migration
+// is needed.
+model SecurityEvent {
+  id        Int      @id @default(autoincrement())
+  timestamp DateTime @default(now())
+  eventType String // LOGIN_FAILED, LOGIN_BRUTE_FORCE, UNAUTHORIZED_ACCESS, IDOR_ATTEMPT, SENSITIVE_DATA_CHANGE, OUTBOUND_BLOCKED
+  severity  String // HIGH, MEDIUM, LOW
+  userId    Int?
+  ipAddress String?
+  details   Json     @default("{}")
+
+  @@index([timestamp])
+  @@index([severity])
+  @@index([eventType])
+}

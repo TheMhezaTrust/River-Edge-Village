@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "@/lib/api-client";
-import { useFetch, PageHeader, LoadingBlock, ErrorBlock, ConfirmButton } from "@/components/ws/common";
+import { useFetch, PageHeader, LoadingBlock, ErrorBlock, ConfirmButton, Pager } from "@/components/ws/common";
 import { usePermissions, ReadOnlyNote } from "@/components/ws/permissions";
 import { Modal, Field, Alert, StatCard } from "@/components/ui";
 import { zar, zarFull, dateFmt } from "@/lib/format";
@@ -295,22 +295,27 @@ function ExpensesTab({ canManage }) {
 }
 
 function PaymentsTab({ canManage }) {
-  const { data: rows, loading, error } = useFetch("/api/finance/payments");
+  const [page, setPage] = useState(1);
+  const { data, loading, error } = useFetch(`/api/finance/payments?page=${page}&pageSize=50`);
   const [expanded, setExpanded] = useState(null);
   const [reminder, setReminder] = useState(null);
 
-  if (loading && !rows) return <LoadingBlock label="Loading payments…" />;
+  if (loading && !data) return <LoadingBlock label="Loading payments…" />;
   if (error) return <ErrorBlock message={error} />;
 
-  const totalOutstanding = rows.reduce((s, r) => s + r.outstandingBalance, 0);
-  const totalCollected = rows.reduce((s, r) => s + r.totalPaid, 0);
+  const rows = data.data;
+  // The cards are Trust-wide figures returned by the API as numbers; summing the
+  // visible page would understate the Trust's outstanding balance.
+  const { collected, outstanding, inArrears, memberCount } = data.totals;
+  const pageCollected = rows.reduce((s, r) => s + r.totalPaid, 0);
+  const pageOutstanding = rows.reduce((s, r) => s + r.outstandingBalance, 0);
 
   return (
     <div>
       <div className="grid gap-4 sm:grid-cols-3 mb-4">
-        <StatCard label="Collected" value={zar(totalCollected)} accent="forest" sub={`${rows.length} member(s)`} />
-        <StatCard label="Outstanding" value={zar(totalOutstanding)} accent="red" sub="Across all members" />
-        <StatCard label="In Arrears" value={rows.filter((r) => r.outstandingBalance > 0).length} accent="amber" sub="Members with a balance" />
+        <StatCard label="Collected" value={zar(collected)} accent="forest" sub={`${memberCount} member(s)`} />
+        <StatCard label="Outstanding" value={zar(outstanding)} accent="red" sub="Across all members" />
+        <StatCard label="In Arrears" value={inArrears} accent="amber" sub="Members with a balance" />
       </div>
 
       {reminder && <div className="mb-4"><Alert type="success" onClose={() => setReminder(null)}>{reminder}</Alert></div>}
@@ -327,15 +332,17 @@ function PaymentsTab({ canManage }) {
           {rows.length > 0 && (
             <tfoot>
               <tr className="border-t-2 border-gray-300 bg-gray-50">
-                <td colSpan={4} className="font-bold text-gray-700">Totals</td>
-                <td className="font-bold text-forest-700 whitespace-nowrap">{zar(totalCollected)}</td>
-                <td className="font-bold text-red-600 whitespace-nowrap">{zar(totalOutstanding)}</td>
+                <td colSpan={4} className="font-bold text-gray-700">This page</td>
+                <td className="font-bold text-forest-700 whitespace-nowrap">{zar(pageCollected)}</td>
+                <td className="font-bold text-red-600 whitespace-nowrap">{zar(pageOutstanding)}</td>
                 <td colSpan={2}></td>
               </tr>
             </tfoot>
           )}
         </table>
       </div>
+
+      <Pager page={page} pageSize={50} total={data.total} totalPages={data.totalPages} onPage={setPage} label="members" />
     </div>
   );
 }

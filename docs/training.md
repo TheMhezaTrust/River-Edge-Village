@@ -79,10 +79,13 @@ Only the Administrator can change department records and follow-up dates; every 
 
 - Never share credentials; Administrators issue and reset accounts.
 - Role changes are made by the Administrator (Bongani Sifiniza) and recorded in the meeting minutes.
-- Suspicious activity: check the audit log (Settings → Audit — every role except Operations / Site Manager, which has no audit access) and report to the Administrator.
+- Suspicious activity: check the audit log (Settings → Audit — every role except Operations / Site Manager, which has no audit access) and report to the Administrator. The audit log records **what changed**; the **Security Center** records **who tried to get in**.
+- The **Security Center** is visible to the Main Administrator and the software owner only — no other role, not even another administrator, sees the tab. It records failed sign-ins (escalating to a HIGH alert after 5 failed attempts from one address in 15 minutes), attempts to open a page or API route the user's role forbids, attempts by one member to open another member's documents or tickets, and changes to payment or beneficiary records with the old and new values side by side. Red is an alert, orange is something to review, green is ordinary noise kept on record.
+- **A security event cannot be edited or deleted by anybody, including the Main Administrator.** It is evidence. The only way to remove a row is to remove it in the database as the Trust owner, which is itself a decision to be explained rather than made quietly.
 - Sessions expire after 12 hours; the workstation is for Trust devices/networks where possible.
 - Backups: database file + `storage/uploads` directory are backed up per the deployment schedule.
 - Member personal and financial data is never exposed on the public website: the public plot pages carry erf number, size, price and availability only.
+- **There is no CSV export of members or payments anywhere in the workstation**, and every member list is capped at 50 records per screen. This is deliberate: a bulk download is the easiest thing for an intruder to carry out of the building, so the workstation does not offer one. Member lists page with Prev / Next under the table. The Finance → Reports and Finance → Distributions exports remain, because those are period-scoped accounting reports carrying no member rows. If a full extract of the roster is genuinely needed, the Trust owner takes it directly from the database provider — not through the app.
 
 ## Session 7: Site Reports (15 min — Operations / Site Managers, Administrator)
 
@@ -113,4 +116,6 @@ Only the Administrator can change department records and follow-up dates; every 
 | Log work done on the site | Site Reports → Log work done *(Operations / Site Manager)* |
 | Read the site work log | Site Reports *(Administrator — everyone's reports)* |
 | Find a document | Not in the workstation yet — the Trust-level document library is disabled while storage is provisioned; member contracts live on the member's page *(not Operations / Site Manager)* |
+| See who tried to get in | Security Center *(Main Administrator and software owner only)* |
+| Download every member as a file | Not possible in the workstation, by design — the Trust owner takes the extract straight from the database provider |
 | Add a staff user | Settings → Users (Admin only) |

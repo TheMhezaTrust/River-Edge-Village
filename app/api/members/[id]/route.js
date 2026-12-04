@@ -4,9 +4,11 @@ import { ok, bad } from "@/lib/api";
 import { memberTotals, plotEntitlement } from "@/lib/member-totals";
 import { ensureMemberRecordColumns } from "@/lib/provision";
 import { MEMBER_CONTACT_SELECT, seesMemberFinancials } from "@/lib/popia";
+import { logSensitiveDataChange } from "@/lib/security-events";
+import { clientIp } from "@/lib/rate-limit";
 
 export async function GET(req, { params }) {
-  const { user, error } = await guard("members:view");
+  const { user, error } = await guard("members:view", { pathname: "/api/members/[id]", method: "GET" });
   if (error) return error;
   const { id } = await params;
   const memberId = Number(id);
@@ -43,7 +45,7 @@ export async function GET(req, { params }) {
 }
 
 export async function PUT(req, { params }) {
-  const { user, error } = await guard("members:manage");
+  const { user, error } = await guard("members:manage", { pathname: "/api/members/[id]", method: "PUT" });
   if (error) return error;
   const { id } = await params;
   const b = await req.json();
@@ -74,10 +76,31 @@ export async function PUT(req, { params }) {
     }
   }
   await ensureMemberRecordColumns();
+  // Who inherits a plot, and how much the Trust believes it is owed, are the two
+  // fields on this route worth capturing before-and-after for. Read before the
+  // update because the update is what overwrites them.
+  const sensitive = ["beneficiaries", "purchasePrice"].filter((k) => k in data);
+  const before = sensitive.length
+    ? await prisma.member.findUnique({
+        where: { id: Number(id) },
+        select: Object.fromEntries(sensitive.map((k) => [k, true])),
+      })
+    : null;
   try {
     const member = await prisma.member.update({ where: { id: Number(id) }, data });
     const action = "isArchived" in data ? (data.isArchived ? "MEMBER_ARCHIVED" : "MEMBER_RESTORED") : "MEMBER_UPDATED";
     await audit(user, action, "Member", member.id, member.fullName);
+    if (before) {
+      await logSensitiveDataChange({
+        user,
+        action: "MEMBER_SENSITIVE_CHANGE",
+        entity: "Member",
+        entityId: member.id,
+        oldValue: before,
+        newValue: Object.fromEntries(sensitive.map((k) => [k, member[k]])),
+        ipAddress: clientIp(req),
+      });
+    }
     const { password: _password, ...safe } = member;
     return ok(safe);
   } catch (e) {
@@ -86,7 +109,7 @@ export async function PUT(req, { params }) {
 }
 
 export async function DELETE(req, { params }) {
-  const { user, error } = await guard("members:manage");
+  const { user, error } = await guard("members:manage", { pathname: "/api/members/[id]", method: "DELETE" });
   if (error) return error;
   const { id } = await params;
   const memberId = Number(id);
