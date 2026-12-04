@@ -75,8 +75,10 @@ export async function GET(req) {
   if (!seesMemberFinancials(user)) {
     const where = { isArchived: false };
     // No idNumber term: searching on it would let the caller confirm an ID number
-    // against a name, which is the one thing the projection exists to withhold.
-    if (q) where.OR = [{ fullName: { contains: q } }, { email: { contains: q } }, { phone: { contains: q } }];
+    // against a name, which is the one thing the projection exists to withhold. The
+    // plot number is the opposite case — it is on screen, and finding who owns the erf
+    // you are standing on is the reason this role has the tab at all.
+    if (q) where.OR = [{ fullName: { contains: q } }, { email: { contains: q } }, { phone: { contains: q } }, { plots: { some: { number: { contains: q } } } }];
     const [contacts, total] = await Promise.all([
       prisma.member.findMany({ where, select: MEMBER_CONTACT_SELECT, orderBy: { fullName: "asc" }, skip, take }),
       prisma.member.count({ where }),
@@ -87,7 +89,7 @@ export async function GET(req) {
   // The active list hides archived members; ?archived=true returns only those.
   const archived = sp.get("archived") === "true";
   const where = { isArchived: archived };
-  if (q) where.OR = [{ fullName: { contains: q } }, { email: { contains: q } }, { phone: { contains: q } }, { idNumber: { contains: q } }];
+  if (q) where.OR = [{ fullName: { contains: q } }, { email: { contains: q } }, { phone: { contains: q } }, { idNumber: { contains: q } }, { plots: { some: { number: { contains: q } } } }];
   // The client selects every Member column (purchaseDate, isArchived) and Plot.purchasedAt,
   // so on a cold start the columns have to exist before this query rather than merely
   // having been asked for.
