@@ -628,6 +628,10 @@ model PageView {
 
   @@index([timestamp])
   @@index([path])
+  // The All Time card counts distinct visitors across every row ever written. That
+  // count cannot be narrowed by a predicate, so the only way to make it cheaper is to
+  // let Postgres satisfy it from this index rather than scanning the wider heap.
+  @@index([ipHash])
 }
 
 model AuditLog {
