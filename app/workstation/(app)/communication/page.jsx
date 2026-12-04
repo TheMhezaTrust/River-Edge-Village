@@ -1,12 +1,12 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api-client";
 import { useFetch, PageHeader, LoadingBlock, ErrorBlock, ConfirmButton } from "@/components/ws/common";
 import { Modal, Field, StatusPill, Alert } from "@/components/ui";
 import { dateTimeFmt } from "@/lib/format";
-import { can } from "@/lib/roles";
+import { can, BROADCAST_ALL_STAFF } from "@/lib/roles";
 
 const BOXES = ["inbox", "sent", "drafts"];
 const EMPTY_MSG = { toId: "", subject: "", body: "" };
@@ -44,7 +44,10 @@ function CommunicationInner() {
   const { data: me } = useFetch("/api/auth/me");
   const { data: messages, loading, error, reload } = useFetch(`/api/communication/messages?box=${box}`);
   const { data: announcements, reload: reloadAnn } = useFetch("/api/communication/announcements");
-  const [users, setUsers] = useState(null);
+  // Served by the API rather than filtered here: who a role may address is an access
+  // rule, and the send route enforces the same one, so the list on screen cannot
+  // promise an option the server would refuse.
+  const { data: recipients } = useFetch("/api/communication/recipients");
 
   const [selected, setSelected] = useState(null);
   const [composeOpen, setComposeOpen] = useState(false);
@@ -53,18 +56,38 @@ function CommunicationInner() {
   const [annForm, setAnnForm] = useState(EMPTY_ANN);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
+  const [notice, setNotice] = useState(null);
   const [copied, setCopied] = useState(null);
-
-  useEffect(() => {
-    api.get("/api/admin/users").then(setUsers).catch(() => setUsers(null));
-  }, []);
 
   const setMsg = (k) => (e) => setMsgForm((f) => ({ ...f, [k]: e.target.value }));
   const setAnn = (k) => (e) => setAnnForm((f) => ({ ...f, [k]: e.target.value }));
   const canAnnounce = can(me, "announcements:manage");
   const canWrite = can(me, "communication:manage");
+  const broadcast = msgForm.toId === BROADCAST_ALL_STAFF;
 
   const unreadCount = useMemo(() => (box === "inbox" ? (messages || []).filter((m) => !m.isRead).length : 0), [messages, box]);
+
+  // A reply is only offered when the sender is somebody this role may address, so the
+  // prefilled recipient always exists in the list below it.
+  const canReplyTo = (m) => canWrite && !m?.isDraft && (recipients || []).some((r) => r.id === m?.fromId);
+
+  function openCompose() {
+    setMsgForm(EMPTY_MSG);
+    setFormError(null);
+    setNotice(null);
+    setComposeOpen(true);
+  }
+
+  function openReply(m) {
+    setMsgForm({
+      toId: String(m.fromId),
+      subject: /^re:/i.test(m.subject || "") ? m.subject : `Re: ${m.subject || ""}`.trim(),
+      body: "",
+    });
+    setFormError(null);
+    setNotice(null);
+    setComposeOpen(true);
+  }
 
   async function openMessage(m) {
     setSelected(m);
@@ -87,10 +110,17 @@ function CommunicationInner() {
     setSaving(true);
     setFormError(null);
     try {
-      await api.post("/api/communication/messages", { toId: Number(msgForm.toId), subject: msgForm.subject, body: msgForm.body });
+      // toId goes as chosen: the broadcast sentinel is a word, not a number, and the
+      // route is the only place that decides who it stands for.
+      const res = await api.post("/api/communication/messages", { toId: msgForm.toId, subject: msgForm.subject, body: msgForm.body });
       setComposeOpen(false);
       setMsgForm(EMPTY_MSG);
-      setBox("sent");
+      setSelected(null);
+      // Switching to Sent refetches on its own, because the list is keyed on the box;
+      // staying on it does not, so a second send from the Sent box has to ask.
+      if (box === "sent") reload();
+      else setBox("sent");
+      setNotice(res?.sent > 1 ? `Message sent to ${res.sent} staff members.` : "Message sent.");
     } catch (err) {
       setFormError(err.message);
     } finally {
@@ -131,7 +161,7 @@ function CommunicationInner() {
         subtitle="Internal messages, announcements and templates"
         actions={
           <>
-            {tab === "messages" && canWrite && <button className="btn-primary btn-sm" onClick={() => { setMsgForm(EMPTY_MSG); setFormError(null); setComposeOpen(true); }}>+ Compose</button>}
+            {tab === "messages" && canWrite && <button className="btn-primary btn-sm cursor-pointer" onClick={openCompose}>+ Compose</button>}
             {tab === "announcements" && canAnnounce && <button className="btn-primary btn-sm" onClick={() => { setAnnForm(EMPTY_ANN); setFormError(null); setAnnOpen(true); }}>+ Post Announcement</button>}
           </>
         }
@@ -156,12 +186,15 @@ function CommunicationInner() {
       {formError && !composeOpen && !annOpen && (
         <div className="mb-4"><Alert type="error" onClose={() => setFormError(null)}>{formError}</Alert></div>
       )}
+      {notice && !formError && (
+        <div className="mb-4"><Alert type="success" onClose={() => setNotice(null)}>{notice}</Alert></div>
+      )}
 
       {tab === "messages" && (
         <div>
           <div className="flex flex-wrap gap-2 mb-4 items-center">
             {BOXES.map((b) => (
-              <button key={b} className={`btn-sm rounded-full px-3 border ${box === b ? "btn-primary" : "btn-outline"}`} onClick={() => { setBox(b); setSelected(null); }}>
+              <button key={b} className={`btn-sm rounded-full px-3 border cursor-pointer ${box === b ? "btn-primary" : "btn-outline"}`} onClick={() => { setBox(b); setSelected(null); setNotice(null); }}>
                 {b.charAt(0).toUpperCase() + b.slice(1)}{b === "inbox" && unreadCount > 0 ? ` (${unreadCount})` : ""}
               </button>
             ))}
@@ -200,9 +233,19 @@ function CommunicationInner() {
                           From {selected.from?.name || "?"} → To {selected.to?.name || "?"} · {dateTimeFmt(selected.createdAt)}
                         </p>
                       </div>
-                      {!selected.isRead && <StatusPill status="NEW" />}
+                      <div className="flex shrink-0 items-center gap-2">
+                        {!selected.isRead && <StatusPill status="NEW" />}
+                        {canReplyTo(selected) && (
+                          <button className="btn-outline btn-sm cursor-pointer" onClick={() => openReply(selected)}>Reply</button>
+                        )}
+                      </div>
                     </div>
                     <p className="text-sm text-gray-700 whitespace-pre-wrap">{selected.body}</p>
+                    {canReplyTo(selected) && (
+                      <p className="mt-3 text-xs text-gray-500">
+                        Your reply goes to {selected.from?.name || "the sender"} only — it is not seen by anybody else.
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <p className="text-center text-gray-400 py-16 text-sm">Select a message to read it.</p>
@@ -264,20 +307,28 @@ function CommunicationInner() {
         {formError && <div className="mb-4"><Alert type="error">{formError}</Alert></div>}
         <form onSubmit={submitMessage} className="grid gap-4">
           <Field label="Recipient" required>
-            {users ? (
-              <select className="input" required value={msgForm.toId} onChange={setMsg("toId")}>
-                <option value="">- Select recipient -</option>
-                {users.filter((u) => u.isActive !== false).map((u) => <option key={u.id} value={u.id}>{u.name}{u.title ? ` · ${u.title}` : ""}</option>)}
-              </select>
-            ) : (
-              <input className="input" type="number" min="1" required placeholder="Recipient user ID" value={msgForm.toId} onChange={setMsg("toId")} aria-label="Recipient user ID" />
+            <select className="input cursor-pointer" required value={msgForm.toId} onChange={setMsg("toId")}>
+              {/* First in the list, but not the default: the empty-valued option below
+                  is what an unchosen form settles on, so opening the modal cannot look
+                  like a broadcast is already selected. */}
+              <option value={BROADCAST_ALL_STAFF}>- Select All Staff -</option>
+              <option value="">- Select recipient -</option>
+              {(recipients || []).map((u) => (
+                <option key={u.id} value={u.id}>{u.name}{u.title ? ` · ${u.title}` : ""}</option>
+              ))}
+            </select>
+            {broadcast && (
+              <p className="mt-1 text-xs text-gray-500">
+                Goes to every active staff member except you. Each of them receives it as a
+                message from you alone, and any reply comes back to you privately.
+              </p>
             )}
           </Field>
           <Field label="Subject" required><input className="input" required value={msgForm.subject} onChange={setMsg("subject")} /></Field>
           <Field label="Body"><textarea className="input" rows={5} value={msgForm.body} onChange={setMsg("body")} /></Field>
           <div className="flex justify-end gap-2">
-            <button type="button" className="btn-ghost" onClick={() => setComposeOpen(false)}>Cancel</button>
-            <button type="submit" className="btn-primary" disabled={saving}>{saving ? "Sending…" : "Send"}</button>
+            <button type="button" className="btn-ghost cursor-pointer" onClick={() => setComposeOpen(false)}>Cancel</button>
+            <button type="submit" className="btn-primary cursor-pointer" disabled={saving}>{saving ? "Sending…" : "Send"}</button>
           </div>
         </form>
       </Modal>

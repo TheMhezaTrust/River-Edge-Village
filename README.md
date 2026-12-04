@@ -203,7 +203,7 @@ It is deliberately invisible — the role label is **"Administrator"**, identica
 
 ### Software Owner (View963 Tech) — backend-only, read-only
 
-One account is designated the **Software Owner** (`VIEW963_OWNER_EMAIL` / `VIEW963_OWNER_PASSWORD` in Vercel — see `lib/owner-account.js`). It outranks the Main Administrator in seniority and is created automatically the first time that email address signs in; it is never listed in Settings → Users (it is masked as "Administrator" in the staff directory) and no administrator can edit it, reset its password or delete it.
+One account is designated the **Software Owner** (`VIEW963_OWNER_EMAIL` / `VIEW963_OWNER_PASSWORD` in Vercel — see `lib/owner-account.js`). It outranks the Main Administrator in seniority and is created automatically the first time that email address signs in; it is never listed in Settings → Users (it is masked as "Administrator" in the staff directory) and no administrator can edit it, reset its password or delete it. It is also the one account ordinary staff cannot write to — see **Internal messaging** below.
 
 The role is an **auditing** role. It carries every `:view` permission and no write permission at all, so each module opens — Members, Finance, Plots, Projects, Site Reports, Inquiries, Departments, Tasks, Communication, Support Inbox, Reports, Website Content, Photo Gallery, Traffic Analytics, Security Center, Settings — with every Save / Edit / Delete / Approve control hidden. Two layers enforce it:
 
@@ -218,6 +218,18 @@ Its one writable module is the **Ad Manager** (`/workstation/ads`, whose sidebar
 Live advertisements are shown on the public website by `components/site/AdBillboard.jsx`, a slim banner mounted in `app/(site)/layout.jsx` between the page content and the footer — so it appears on every public page and never in the member portal or the workstation. It reads through `lib/public-ads.js`, which selects only the four public fields (company name, image, destination URL, duration) and never throws, so a missing table or a database blip cannot take a public page down. `components/site/AdRotator.jsx` rotates when more than one advertisement is live, holding each one for its own display duration (3000 ms by default), stays static when there is only one, and renders nothing at all when none is live. The click opens the destination in a new tab with `rel="noopener noreferrer sponsored"`.
 
 Both tables (`Advertisement`, `AdPayment`) are auto-provisioned on first use, like the other additive tables.
+
+### Internal messaging
+
+`/workstation/communication` carries staff-to-staff messages, team announcements and copy-ready templates. Composing needs `communication:manage` — Administrator, Finance & Member Records and the Main Administrator; every other role opens the tab read-only.
+
+**Recipients are served, not filtered.** The dropdown is filled by `GET /api/communication/recipients`, which is the only place that decides who a role may address. It replaced a read of `/api/admin/users`, which could not carry the rule at all: that endpoint masks the Software Owner as a plain administrator (the designation is backend-only), so a browser holding the list has no way to identify the account it must hide — and it 403s for any role without `users:view`, which used to leave the compose form falling back to a bare "recipient user ID" number box.
+
+**- Select All Staff -** sits at the top of the list and sends the same message to every other active staff member. The audience is expanded on the server (`lib/roles.js` → `BROADCAST_ALL_STAFF`), never posted by the browser, so a caller cannot slip an extra id into a broadcast. It writes **one `Message` row per recipient** rather than one row holding a list: the table has a single `fromId`/`toId` pair, so a shared row would have nowhere to put its audience, and an answer to it would go to everybody who read the original. Written per recipient, each person's **Reply** is an ordinary one-to-one message back to the sender and stays private without the reply path knowing a broadcast happened. The sender is excluded from their own broadcast, and so is the Software Owner for any role that may not address them.
+
+**The Software Owner is addressable by the Main Administrator alone.** `mayAddress()` / `addressableUserWhere()` in `lib/roles.js` express the rule once; the recipient list applies it so the account never appears for anybody else, and `POST /api/communication/messages` applies it again so the UI cannot be bypassed — an attempt answers `403` and is written to the Security Center as a HIGH `UNAUTHORIZED_ACCESS` event. Both resolve the caller's role through `getCurrentStaffRole()` (a database read, not the JWT), so withdrawing the designation from an account stops it working mid-session instead of when the cookie expires.
+
+Marking a message read is scoped to the reader's own inbox (`updateMany` on `{ id, toId }`): whose read-flag it is had never been checked, so any signed-in staff member could clear the "NEW" marker on somebody else's message by id.
 
 ### Password recovery (two security questions)
 

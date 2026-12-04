@@ -154,6 +154,10 @@ List, drag-and-drop **Kanban**, and calendar views. Assign tasks, set priorities
 ### Communication
 Internal messages between staff (inbox/sent/drafts) and team announcements — every role can read their own inbox, but composing a message or posting an announcement needs the communication right held by **Administrator** and **Finance & Member Records** — plus copy-ready templates for payment reminders and follow-ups.
 
+The recipient list starts with **- Select All Staff -**, which sends the same message to every other active staff member at once. It is a broadcast, not a group conversation: each person receives it as a message from you alone, and **Reply** on any message writes back to that sender and to nobody else — so an answer to a broadcast reaches only the person who sent it.
+
+The **software owner** appears in the recipient list for the designated administrator account only. No other role can send that account a message, and the rule is enforced by the server rather than by the dropdown: an attempt to send one anyway is refused and appears in the Security Center.
+
 ### Reports
 Sales by month, inquiry conversion funnel, member payment status and expense breakdown. The summary CSV button is gone along with every other export in the workstation — these are figures to read on screen, not a file to carry away. The Finance → Reports and Finance → Distributions exports stay, because those are period-scoped accounting reports rather than member lists.
 

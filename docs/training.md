@@ -71,7 +71,7 @@ Only the Administrator can change department records and follow-up dates; every 
 4. When you create a member, verify their identity against their documents first and capture the erf allocation. Until Finance records payments, the member's portal shows the full erf price as outstanding.
 5. Issuing a member's portal login (setting their password) is a separate step handled by the administrator. Never share a password by email or SMS as the only step; verify who you are speaking to first.
 6. Uploaded files are stored outside the web root and are only served through authenticated download routes; a member can fetch their own files, staff with member/document view rights can fetch any. Never email a document link as a way of sharing it.
-7. Internal messages for one-to-one; announcements for team-wide news.
+7. Internal messages for one-to-one; announcements for team-wide news. A message can also be sent to everybody at once with **- Select All Staff -** at the top of the recipient list — that is still not a group conversation: each person gets it from you alone, and a **Reply** comes back to you and to nobody else who received it. Only the Administrator sees the software owner in that list, and only the Administrator can message them.
 8. Templates (Communication tab) standardize payment reminders and follow-ups.
 9. The **Terms and Conditions of Sale** (`/terms`) are public and binding on every buyer — know where clause 6 (payment and the non-payment ladder), clause 7 (Right of Use Certificate and transfer fee) and clause 9 (Community Constitution) sit, because most member calls start there.
 
@@ -111,6 +111,8 @@ Only the Administrator can change department records and follow-up dates; every 
 | Reserve a plot | Plots → click plot → Mark Reserved *(Administrator, Finance & Member Records)* |
 | Check BCMM status | Departments → BCMM card |
 | Post team news | Communication → Announcements *(Administrator, Finance & Member Records)* |
+| Message the whole office at once | Communication → Compose → **- Select All Staff -** *(Administrator, Finance & Member Records)* — replies still come back to you alone |
+| Message the software owner | Communication → Compose *(Main Administrator only — the account is not in anybody else's recipient list)* |
 | Assign work | Tasks → Add Task *(Administrator, Finance & Member Records)* |
 | Answer a member's ticket | Support Inbox → open the ticket → Reply *(your own routed tickets)* |
 | Log work done on the site | Site Reports → Log work done *(Operations / Site Manager)* |
