@@ -75,6 +75,15 @@ model Member {
   photoUrl           String?
   isActive           Boolean               @default(true)
   isArchived         Boolean               @default(false) // hidden from the active member list; restored, never deleted
+  // Withdrawal/refund record for a member who left and was paid back. dateOfWithdrawal
+  // is the day they withdrew; refundPaidBy names the entity that paid ("The Mheza Trust"
+  // or "River Edge SA Co-operative"). refundProofUrl holds the Vercel Blob link to the
+  // uploaded proof of payment — like photoUrl it is NEVER sent to a browser, only
+  // streamed through /api/members/:id/refund-proof after checking who is asking.
+  // Additive columns, auto-provisioned.
+  dateOfWithdrawal   DateTime?
+  refundPaidBy       String?
+  refundProofUrl     String?
   mustChangePassword Boolean               @default(false) // set when the office issued a temporary password
   lastLoginAt        DateTime?
   createdAt          DateTime              @default(now())

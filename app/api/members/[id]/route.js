@@ -1,9 +1,10 @@
 import { prisma } from "@/lib/prisma";
-import { guard, audit } from "@/lib/auth";
+import { guard, audit, verifyConfirmToken } from "@/lib/auth";
 import { ok, bad } from "@/lib/api";
 import { memberTotals, plotEntitlement } from "@/lib/member-totals";
 import { ensureMemberRecordColumns } from "@/lib/provision";
 import { MEMBER_CONTACT_SELECT, seesMemberFinancials } from "@/lib/popia";
+import { isRefundProofUrl, REFUND_PAID_BY_OPTIONS } from "@/lib/member-refund-proofs";
 import { logSensitiveDataChange } from "@/lib/security-events";
 import { clientIp } from "@/lib/rate-limit";
 
@@ -34,14 +35,18 @@ export async function GET(req, { params }) {
     include: { plots: { include: { project: true } }, payments: { orderBy: { date: "desc" } } },
   });
   if (!member) return bad("Member not found", 404);
-  const { password, ...safe } = member;
+  // The refund proof is a permanent public Blob link, so it never reaches the browser:
+  // the detail view learns only whether one exists and downloads it through the
+  // /api/members/:id/refund-proof proxy. dateOfWithdrawal and refundPaidBy are plain
+  // values and stay in the payload.
+  const { password, refundProofUrl, ...safe } = member;
   const { price, totalPaid, outstandingBalance } = memberTotals(member);
   // Computed here rather than in the browser so the member profile and the member's
   // own portal are working from the same walk of the same numbers.
   const entitlement = plotEntitlement(member);
   // Staff need to know whether a member can sign in yet, but the hash itself never
   // leaves the server.
-  return ok({ ...safe, price, totalPaid, outstandingBalance, entitlement, hasPortalPassword: Boolean(password) });
+  return ok({ ...safe, price, totalPaid, outstandingBalance, entitlement, hasPortalPassword: Boolean(password), hasRefundProof: Boolean(refundProofUrl) });
 }
 
 export async function PUT(req, { params }) {
@@ -75,6 +80,36 @@ export async function PUT(req, { params }) {
       data.purchaseDate = d;
     }
   }
+  // Withdrawal/refund corrections, for an archived member whose details were captured
+  // wrong. Same date coercion as purchaseDate; "paid by" stays one of the two entities.
+  if ("dateOfWithdrawal" in b) {
+    if (!b.dateOfWithdrawal) data.dateOfWithdrawal = null;
+    else {
+      const d = new Date(b.dateOfWithdrawal);
+      if (Number.isNaN(d.getTime())) return bad("Date of withdrawal is not a valid date.");
+      data.dateOfWithdrawal = d;
+    }
+  }
+  if ("refundPaidBy" in b) {
+    if (!b.refundPaidBy) data.refundPaidBy = null;
+    else if (!REFUND_PAID_BY_OPTIONS.includes(b.refundPaidBy)) return bad("Choose which entity paid the refund.");
+    else data.refundPaidBy = b.refundPaidBy;
+  }
+  // Attaching the uploaded proof of payment. This is the second half of the create flow:
+  // the browser has already put the file in Blob under a presigned, password-confirmed
+  // token, and now persists the URL it got back. Re-checked here so the confirmation
+  // cannot be skipped on the client, and the URL must point inside *this* member's own
+  // refund-proof folder — a value from anywhere else is refused rather than stored.
+  if ("refundProofUrl" in b) {
+    if (!(await verifyConfirmToken(b.confirmToken))) {
+      return bad("Password confirmation required or expired. Please try again.", 401);
+    }
+    const url = b.refundProofUrl;
+    if (!url || !isRefundProofUrl(url, Number(id))) {
+      return bad("That file location is not a valid proof-of-payment URL for this member.");
+    }
+    data.refundProofUrl = url;
+  }
   await ensureMemberRecordColumns();
   // Who inherits a plot, and how much the Trust believes it is owed, are the two
   // fields on this route worth capturing before-and-after for. Read before the
@@ -88,7 +123,11 @@ export async function PUT(req, { params }) {
     : null;
   try {
     const member = await prisma.member.update({ where: { id: Number(id) }, data });
-    const action = "isArchived" in data ? (data.isArchived ? "MEMBER_ARCHIVED" : "MEMBER_RESTORED") : "MEMBER_UPDATED";
+    const action = "refundProofUrl" in data
+      ? "MEMBER_REFUND_PROOF_ATTACHED"
+      : "isArchived" in data
+        ? (data.isArchived ? "MEMBER_ARCHIVED" : "MEMBER_RESTORED")
+        : "MEMBER_UPDATED";
     await audit(user, action, "Member", member.id, member.fullName);
     if (before) {
       await logSensitiveDataChange({
@@ -101,8 +140,8 @@ export async function PUT(req, { params }) {
         ipAddress: clientIp(req),
       });
     }
-    const { password: _password, ...safe } = member;
-    return ok(safe);
+    const { password: _password, refundProofUrl, ...safe } = member;
+    return ok({ ...safe, hasRefundProof: Boolean(refundProofUrl) });
   } catch (e) {
     return bad(e.message);
   }

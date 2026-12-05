@@ -4,6 +4,7 @@ import { ok, bad, created } from "@/lib/api";
 import { memberPrice } from "@/lib/member-totals";
 import { ensureMemberRecordColumns } from "@/lib/provision";
 import { MEMBER_CONTACT_SELECT, seesMemberFinancials } from "@/lib/popia";
+import { REFUND_PAID_BY_OPTIONS } from "@/lib/member-refund-proofs";
 import { parseCappedPagination, paged } from "@/lib/diode";
 
 function normalizeBeneficiaries(input) {
@@ -22,10 +23,12 @@ function paymentStatus(price, totalPaid) {
   return totalPaid > 0 ? "PARTIAL" : "OUTSTANDING";
 }
 
-// The list never renders a password hash or the profile photo — the photo is loaded
-// from its own proxy route on the member's profile — so neither leaves the server here.
+// The list never renders a password hash, the profile photo or the refund proof — the
+// photo and the proof are each loaded from their own proxy route on the member's profile
+// — so neither Blob URL leaves the server here. The archived list does show whether a
+// proof exists, as a boolean rather than the link itself.
 function withBalance(m) {
-  const { password, photoUrl, ...safe } = m;
+  const { password, photoUrl, refundProofUrl, ...safe } = m;
   const totalPaid = m.payments.reduce((s, p) => s + p.amount, 0);
   const price = memberPrice(m);
   const outstanding = Math.max(0, price - totalPaid);
@@ -35,6 +38,7 @@ function withBalance(m) {
     totalPaid,
     outstandingBalance: outstanding,
     paymentStatus: paymentStatus(price, totalPaid),
+    hasRefundProof: Boolean(refundProofUrl),
   };
 }
 
@@ -129,6 +133,26 @@ export async function POST(req) {
       return bad("Password confirmation required or expired. Please try again.", 401);
     }
     if (!b.fullName || !b.email || !b.phone) return bad("Full name, email and phone are required");
+
+    // An archived member is somebody who withdrew and was refunded, recorded directly
+    // rather than created active and archived afterwards. The withdrawal date is required
+    // for that path, and "paid by" must be one of the two entities that can issue a refund.
+    // The proof of payment is NOT accepted here: it is uploaded straight to Blob and then
+    // attached by a second, separately-confirmed PUT once the member has an id to file under.
+    const isArchived = b.isArchived === true;
+    let dateOfWithdrawal = null;
+    let refundPaidBy = null;
+    if (isArchived) {
+      if (!b.dateOfWithdrawal) return bad("Date of withdrawal is required for an archived member.");
+      const d = new Date(b.dateOfWithdrawal);
+      if (Number.isNaN(d.getTime())) return bad("Date of withdrawal is not a valid date.");
+      dateOfWithdrawal = d;
+      if (!REFUND_PAID_BY_OPTIONS.includes(b.refundPaidBy)) {
+        return bad("Choose which entity paid the refund.");
+      }
+      refundPaidBy = b.refundPaidBy;
+    }
+
     await ensureMemberRecordColumns();
     const member = await prisma.member.create({
       data: {
@@ -146,13 +170,18 @@ export async function POST(req) {
         paymentPlan: b.paymentPlan || null,
         beneficiaries: b.beneficiaries ? JSON.stringify(normalizeBeneficiaries(b.beneficiaries)) : null,
         notes: b.notes || null,
+        isArchived,
+        dateOfWithdrawal,
+        refundPaidBy,
       },
     });
     if (b.plotId) {
       await prisma.plot.update({ where: { id: Number(b.plotId) }, data: { memberId: member.id, status: "SOLD" } });
     }
-    await audit(user, "MEMBER_CREATED", "Member", member.id, member.fullName);
-    return created(member);
+    await audit(user, isArchived ? "ARCHIVED_MEMBER_CREATED" : "MEMBER_CREATED", "Member", member.id, member.fullName);
+    // The created row is returned without the password or any Blob URL, matching the list.
+    const { password, photoUrl, refundProofUrl, ...safe } = member;
+    return created({ ...safe, hasRefundProof: Boolean(refundProofUrl) });
   } catch (e) {
     return bad(e.code === "P2002" ? "A member with this email already exists" : e.message);
   }

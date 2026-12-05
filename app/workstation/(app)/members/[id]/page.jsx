@@ -309,6 +309,44 @@ function MemberDetailInner() {
         <Alert type="error" onClose={() => setFormError(null)}>{formError}</Alert>
       )}
 
+      {/* Withdrawal & refund. Only an archived member has these, and this whole view is
+          already behind finance:view — the same gate the proof-of-payment proxy uses, so
+          whoever can read this card can open the receipt and nobody else can. The Blob URL
+          never comes here: the API sent hasRefundProof, and the links stream through the
+          proxy after it re-checks who is asking. */}
+      {member.isArchived && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-amber-900">Archived — withdrawn &amp; refunded</h2>
+            <span className="rounded-full bg-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-900">Archived</span>
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-amber-800">
+            This member has withdrawn and been refunded, so they are kept on file but hidden from the active list.
+          </p>
+          <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2 text-sm">
+            <div className="flex justify-between gap-4">
+              <dt className="text-amber-800">Date of withdrawal</dt>
+              <dd className="font-semibold text-amber-900">{dateFmt(member.dateOfWithdrawal)}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-amber-800">Refund paid by</dt>
+              <dd className="font-semibold text-amber-900">{member.refundPaidBy || "-"}</dd>
+            </div>
+          </dl>
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-amber-200 pt-3 text-sm">
+            <span className="text-amber-800">Proof of payment:</span>
+            {member.hasRefundProof ? (
+              <>
+                <a href={`/api/members/${id}/refund-proof`} target="_blank" rel="noreferrer" className="btn-outline btn-sm">View receipt</a>
+                <a href={`/api/members/${id}/refund-proof?download=1`} className="btn-ghost btn-sm">Download</a>
+              </>
+            ) : (
+              <span className="text-amber-800">not filed</span>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Personal + plot */}
         <div className="space-y-6">

@@ -1,8 +1,9 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { uploadPresigned } from "@vercel/blob/client";
 import { api } from "@/lib/api-client";
 import { useFetch, PageHeader, LoadingBlock, ErrorBlock, ConfirmButton, Pager } from "@/components/ws/common";
 import { usePermissions, ReadOnlyNote } from "@/components/ws/permissions";
@@ -10,8 +11,10 @@ import { Modal, Field, StatusPill, Alert } from "@/components/ui";
 import PasswordConfirmModal from "@/components/ws/PasswordConfirmModal";
 import MemberChangeRequests from "@/components/ws/MemberChangeRequests";
 import { zar } from "@/lib/format";
+import { REFUND_PAID_BY_OPTIONS, REFUND_PROOF_ACCEPT, MAX_REFUND_PROOF_BYTES } from "@/lib/member-refund-proofs";
 
-const EMPTY = { fullName: "", idNumber: "", dateOfBirth: "", gender: "", maritalStatus: "", nationality: "South African", physicalAddress: "", postalAddress: "", phone: "", email: "", plotNumber: "", purchasePrice: "", paymentPlan: "", beneficiaries: "" };
+const EMPTY = { fullName: "", idNumber: "", dateOfBirth: "", gender: "", maritalStatus: "", nationality: "South African", physicalAddress: "", postalAddress: "", phone: "", email: "", plotNumber: "", purchasePrice: "", paymentPlan: "", beneficiaries: "", dateOfWithdrawal: "", refundPaidBy: "" };
+const MAX_MB = Math.round(MAX_REFUND_PROOF_BYTES / (1024 * 1024));
 
 export default function MembersPage() {
   return (
@@ -70,12 +73,28 @@ function MembersInner() {
   const colSpan = !seesFinancials ? 5 : view === "archived" ? 7 : 9;
 
   const [addOpen, setAddOpen] = useState(canManage && searchParams.get("new") === "1");
+  // "active" creates a normal member; "archived" creates one already withdrawn and
+  // refunded, with the extra withdrawal fields and an optional proof-of-payment upload.
+  const [addMode, setAddMode] = useState("active");
   const [form, setForm] = useState(EMPTY);
+  const [popFile, setPopFile] = useState(null);
+  const [popProgress, setPopProgress] = useState(null);
+  const popRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  function openAdd(mode) {
+    setAddMode(mode);
+    setForm(EMPTY);
+    setPopFile(null);
+    setPopProgress(null);
+    if (popRef.current) popRef.current.value = "";
+    setFormError(null);
+    setAddOpen(true);
+  }
 
   async function setArchived(id, value) {
     await api.put(`/api/members/${id}`, { isArchived: value });
@@ -86,6 +105,14 @@ function MembersInner() {
   function submit(e) {
     e.preventDefault();
     setFormError(null);
+    if (addMode === "archived") {
+      if (!form.dateOfWithdrawal) { setFormError("Date of withdrawal is required."); return; }
+      if (!form.refundPaidBy) { setFormError("Choose which entity paid the refund."); return; }
+      if (popFile && popFile.size > MAX_REFUND_PROOF_BYTES) {
+        setFormError(`That proof of payment is over the ${MAX_MB} MB limit.`);
+        return;
+      }
+    }
     setConfirmOpen(true);
   }
 
@@ -94,14 +121,43 @@ function MembersInner() {
     setFormError(null);
     try {
       const plot = form.plotNumber && plots ? plots.find((p) => p.number === form.plotNumber) : null;
-      await api.post("/api/members", { ...form, plotId: plot?.id ?? null, confirmToken });
+      const isArchived = addMode === "archived";
+      const member = await api.post("/api/members", {
+        ...form,
+        plotId: plot?.id ?? null,
+        isArchived,
+        // The withdrawal fields ride along only on the archived path; the API ignores
+        // them otherwise. dateOfWithdrawal/refundPaidBy are already in `form`.
+        dateOfWithdrawal: isArchived ? form.dateOfWithdrawal : null,
+        refundPaidBy: isArchived ? form.refundPaidBy : null,
+        confirmToken,
+      });
+      // The proof of payment cannot be uploaded until the member exists, because the
+      // presigned token is scoped to member-refund-proofs/<id>/. So it is a second step
+      // on the same password confirmation: put the file in Blob, then persist the URL.
+      if (isArchived && popFile && member?.id) {
+        const safeName = popFile.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80) || "proof";
+        const pathname = `member-refund-proofs/${member.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName}`;
+        const uploaded = await uploadPresigned(pathname, popFile, {
+          access: "public",
+          handleUploadUrl: "/api/member-refund-proofs/upload",
+          clientPayload: JSON.stringify({ confirmToken, memberId: member.id }),
+          onUploadProgress: (p) => setPopProgress(p.percentage),
+        });
+        await api.put(`/api/members/${member.id}`, { refundProofUrl: uploaded.url, confirmToken });
+      }
       setAddOpen(false);
       setForm(EMPTY);
+      setPopFile(null);
+      setPopProgress(null);
+      if (popRef.current) popRef.current.value = "";
       reload();
+      reloadArchived();
     } catch (err) {
       setFormError(err.message);
     } finally {
       setSaving(false);
+      setPopProgress(null);
       setConfirmOpen(false);
     }
   }
@@ -119,8 +175,10 @@ function MembersInner() {
             : `${total} active members · search, filter, add, and manage plot holders`)
           : `${total} members · contact details and plot numbers only`}
         actions={
-          canManage && view === "active"
-            ? <button className="btn-primary btn-sm" onClick={() => setAddOpen(true)}>+ Add Member</button>
+          canManage
+            ? (view === "archived"
+              ? <button className="btn-primary btn-sm" onClick={() => openAdd("archived")}>+ Add Archived Member</button>
+              : <button className="btn-primary btn-sm" onClick={() => openAdd("active")}>+ Add Member</button>)
             : null
         }
       />
@@ -234,9 +292,17 @@ function MembersInner() {
 
       <Pager page={page} pageSize={50} total={total} totalPages={totalPages} onPage={setPage} label="members" />
 
-      {/* Add member modal */}
-      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add New Member" wide>
+      {/* Add member modal — one form, two modes. "archived" adds the withdrawal/refund
+          fields and the proof-of-payment upload for somebody who left and was paid back. */}
+      <Modal open={addOpen} onClose={() => (saving ? () => {} : setAddOpen(false))} title={addMode === "archived" ? "Add Archived Member" : "Add New Member"} wide>
         {formError && <div className="mb-4"><Alert type="error">{formError}</Alert></div>}
+        {addMode === "archived" && (
+          <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
+            This records somebody who has <strong>withdrawn and been refunded</strong>. They are created straight into
+            the Archived list — not the active roster — with their withdrawal date, who paid the refund and the proof
+            of payment kept on file.
+          </p>
+        )}
         <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
           <Field label="Full Name" required className="sm:col-span-2"><input className="input" required value={form.fullName} onChange={set("fullName")} /></Field>
           <Field label="ID Number"><input className="input" value={form.idNumber} onChange={set("idNumber")} /></Field>
@@ -271,9 +337,51 @@ function MembersInner() {
           <Field label="Beneficiary (name, relation)" className="sm:col-span-2">
             <input className="input" value={form.beneficiaries} onChange={set("beneficiaries")} placeholder="e.g. Nomvula Mheza, Child" />
           </Field>
+
+          {addMode === "archived" && (
+            <>
+              <div className="sm:col-span-2 mt-1 border-t border-gray-200 pt-4">
+                <h3 className="text-sm font-bold text-gray-900">Withdrawal &amp; refund</h3>
+              </div>
+              <Field label="Date of Withdrawal" required>
+                <input className="input" type="date" required value={form.dateOfWithdrawal} onChange={set("dateOfWithdrawal")} />
+              </Field>
+              <Field label="Refund Paid By" required>
+                <select className="input" required value={form.refundPaidBy} onChange={set("refundPaidBy")}>
+                  <option value="">- Select -</option>
+                  {REFUND_PAID_BY_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </Field>
+              <Field label="Upload Proof of Payment (POP)" className="sm:col-span-2">
+                <input
+                  ref={popRef}
+                  className="input"
+                  type="file"
+                  accept={REFUND_PROOF_ACCEPT}
+                  onChange={(e) => { setPopFile(e.target.files?.[0] || null); setFormError(null); }}
+                />
+                <p className="mt-1.5 text-xs text-gray-500">
+                  The receipt for the refund, as a PDF, JPG or PNG up to {MAX_MB} MB. Uploaded straight from your
+                  browser to the Trust&rsquo;s private storage — it is never placed in a public folder, and only staff
+                  who can see this member&rsquo;s financials can open it.
+                </p>
+              </Field>
+              {saving && popProgress != null && (
+                <div className="sm:col-span-2">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-gray-200">
+                    <div className="h-full rounded-full bg-forest-600 transition-all" style={{ width: `${Math.round(popProgress)}%` }} />
+                  </div>
+                  <p className="mt-1 text-xs text-gray-500">Uploading proof of payment… {Math.round(popProgress)}%</p>
+                </div>
+              )}
+            </>
+          )}
+
           <div className="sm:col-span-2 flex justify-end gap-2">
-            <button type="button" className="btn-ghost" onClick={() => setAddOpen(false)}>Cancel</button>
-            <button type="submit" className="btn-primary" disabled={saving}>{saving ? "Saving…" : "Add Member"}</button>
+            <button type="button" className="btn-ghost" disabled={saving} onClick={() => setAddOpen(false)}>Cancel</button>
+            <button type="submit" className="btn-primary" disabled={saving}>
+              {saving ? "Saving…" : addMode === "archived" ? "Add Archived Member" : "Add Member"}
+            </button>
           </div>
         </form>
       </Modal>
@@ -282,8 +390,10 @@ function MembersInner() {
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
         onConfirmed={doCreate}
-        title="Confirm new member"
-        description="Creating a member record is a sensitive action. Re-enter your password to continue."
+        title={addMode === "archived" ? "Confirm archived member" : "Confirm new member"}
+        description={addMode === "archived"
+          ? "Creating a withdrawn member's record and filing their refund proof is a sensitive action. Re-enter your password to continue."
+          : "Creating a member record is a sensitive action. Re-enter your password to continue."}
       />
     </div>
   );
