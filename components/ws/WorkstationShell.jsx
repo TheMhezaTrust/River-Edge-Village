@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { api } from "@/lib/api-client";
 import BrandFooter from "@/components/BrandFooter";
-import { can, ROLES, SUPER_ADMIN, isOwnerRole } from "@/lib/roles";
+import { can, ROLES, isOwnerRole } from "@/lib/roles";
 import { PermissionsProvider } from "@/components/ws/permissions";
 import { dateTimeFmt } from "@/lib/format";
 
@@ -23,7 +23,7 @@ const NAV = [
   { href: "/workstation/support", label: "Support Inbox", icon: "🎧", perm: "support:view" },
   { href: "/workstation/reports", label: "Reports", icon: "📈", perm: "reports:view" },
   { href: "/workstation/ads", label: "Ad Manager", icon: "📣", perm: "ads:view" },
-  { href: "/workstation/analytics", label: "Traffic Analytics", icon: "🌐", perm: null, restricted: true },
+  { href: "/workstation/analytics", label: "Traffic Analytics", icon: "🌐", perm: "analytics:view" },
   // security:view is held by the Main Administrator and the software owner only, so
   // the permission alone hides the tab from every other role.
   { href: "/workstation/security", label: "Security Center", icon: "🛡️", perm: "security:view" },
@@ -69,13 +69,12 @@ export default function WorkstationShell({ user, children }) {
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
-  // Traffic Analytics is visible to the Main Administrator and the software
-  // owner only; other administrators do not see the link (and get a 404 on the
-  // route itself). Ad Manager is owner-only through the ads:view permission.
+  // Every tab is filtered on its own :view permission and nothing else, so the
+  // role matrix in lib/roles.js is the single place that decides what a role sees.
+  // Ad Manager is owner-only through ads:view, the Security Center through
+  // security:view; Traffic Analytics is open to every role through analytics:view.
   const owner = isOwnerRole(user.role);
-  const visibleNav = NAV.filter(
-    (item) => (!item.restricted || user.role === SUPER_ADMIN || owner) && (!item.perm || can(user, item.perm))
-  );
+  const visibleNav = NAV.filter((item) => !item.perm || can(user, item.perm));
   const unread = notifications.filter((n) => !n.isRead).length;
   const isActive = (href) => (href === "/workstation" ? pathname === "/workstation" : pathname.startsWith(href));
 

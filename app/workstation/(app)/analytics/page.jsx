@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
-import { getStaffSession, SUPER_ADMIN, VIEW963_OWNER } from "@/lib/auth";
-import { ensureSuperAdmin } from "@/lib/super-admin";
-import { ensureView963Owner } from "@/lib/owner-account";
+import { getStaffSession } from "@/lib/auth";
+import { can } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { getAnalytics } from "@/lib/analytics";
 import AnalyticsDashboard from "@/components/ws/AnalyticsDashboard";
@@ -9,26 +8,33 @@ import AnalyticsDashboard from "@/components/ws/AnalyticsDashboard";
 export const metadata = { title: "Traffic Analytics", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
-// Main Administrator and software owner only. Everyone else — including other
-// administrators — gets a 404, matching how the administrator-only /plots routes behave.
+// Open to every signed-in staff role through analytics:view, which is what the
+// sidebar filters on too. A caller without it still gets a 404 rather than a 403,
+// matching the other gated pages here. The layout above has already redirected an
+// unauthenticated visitor to the login page; the session check below is the second
+// wall, so this page cannot be opened up by accident if it is ever moved out of the
+// (app) group.
 export default async function AnalyticsPage() {
   const session = await getStaffSession();
   if (!session) notFound();
-  // This page is Main-Administrator-only and noindexed, so a database problem is
-  // reported here rather than crashing the route. The access checks are inside the
-  // same block because the account lookup behind them is a database call too, and a
+  // The figures are aggregates over public page views — no member record and no Trust
+  // financial — but a database problem is reported here rather than crashing the
+  // route, because a bare "server-side exception (Digest: …)" page tells the person
+  // staring at it nothing and offers nothing to do. The access check sits inside the
+  // same block because the account lookup behind it is a database call too, and a
   // connection failure there is exactly the case worth showing plainly.
+  //
+  // The role is read straight from the account rather than resolved through
+  // ensureSuperAdmin / ensureView963Owner: every role holds analytics:view, so
+  // neither backend-only designation can change the answer.
   let data = null;
   let error = null;
   try {
     const user = await prisma.user.findUnique({
       where: { id: session.id },
-      select: { id: true, name: true, email: true, isActive: true, role: true },
+      select: { isActive: true, role: true },
     });
-    if (!user?.isActive) notFound();
-    let role = await ensureView963Owner(user);
-    if (role !== VIEW963_OWNER) role = await ensureSuperAdmin(user);
-    if (role !== SUPER_ADMIN && role !== VIEW963_OWNER) notFound();
+    if (!user?.isActive || !can(user, "analytics:view")) notFound();
     data = await getAnalytics(30);
   } catch (e) {
     // notFound() signals by throwing, so its own error has to keep travelling:

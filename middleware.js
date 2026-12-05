@@ -34,10 +34,11 @@ function isPublicTelemetry(pathname) {
 // lists below stop a direct URL or a future unguarded route from leaking the same
 // data. Member records are reached as a contact list only — see the read exception
 // under PLOTS_BLOCKED_API. Everything else the role may read — plots, projects,
-// departments, website content, internal communication, tasks, inquiries, support
-// and site reports — is left to those guards. Settings stays reachable because it
-// doubles as the profile page where a user changes their own password; everything
-// beyond the profile tab inside it is permission-gated in the page.
+// departments, website content, internal communication, tasks, inquiries, support,
+// site reports and traffic analytics — is left to those guards. Settings stays
+// reachable because it doubles as the profile page where a user changes their own
+// password; everything beyond the profile tab inside it is permission-gated in the
+// page.
 const PLOTS_PAGES = [
   "/workstation/plots",
   "/workstation/projects",
@@ -49,6 +50,7 @@ const PLOTS_PAGES = [
   "/workstation/inquiries",
   "/workstation/site-reports",
   "/workstation/support",
+  "/workstation/analytics",
   "/workstation/settings",
 ];
 
