@@ -6,6 +6,7 @@ import { useFetch, LoadingBlock, ErrorBlock } from "@/components/ws/common";
 import { usePermissions, ReadOnlyNote } from "@/components/ws/permissions";
 import { Modal, Field, Alert } from "@/components/ui";
 import PasswordConfirmModal from "@/components/ws/PasswordConfirmModal";
+import { useFinanceWrite, withConfirmBody } from "@/components/ws/finance/ApprovalGate";
 import { zarFull, dateFmt } from "@/lib/format";
 
 // Period locking, the correction (adjustment) path, and audit-log integrity. Closing
@@ -14,6 +15,10 @@ import { zarFull, dateFmt } from "@/lib/format";
 export default function ControlsTab() {
   const { can } = usePermissions();
   const canEdit = can("finance:admin");
+  // Posting an adjustment is a money-moving write, so a maker may ask for one: it
+  // queues for an approver instead of landing. Closing a period stays finance:admin
+  // only — it is not replayable and it locks rather than moves money.
+  const canAdjust = canEdit || can("finance:propose");
   const canAudit = can("audit:view");
 
   const { data: periods, loading, error, reload: reloadPeriods } = useFetch("/api/finance/periods");
@@ -55,7 +60,7 @@ export default function ControlsTab() {
 
   return (
     <div className="space-y-6">
-      {!canEdit && <ReadOnlyNote label="period locking and adjustments" />}
+      {!canEdit && <ReadOnlyNote label={canAdjust ? "period locking" : "period locking and adjustments"} />}
       {notice && <Alert type={notice.type}>{notice.text}</Alert>}
 
       {/* Period locking */}
@@ -92,7 +97,7 @@ export default function ControlsTab() {
             <h3 className="font-bold text-gray-900">Adjustments</h3>
             <p className="text-xs text-gray-500">Balanced correcting entries posted into an open period.</p>
           </div>
-          {canEdit && <button className="btn-primary btn-sm" onClick={() => setAdjOpen(true)}>+ Post adjustment</button>}
+          {canAdjust && <button className="btn-primary btn-sm" onClick={() => setAdjOpen(true)}>+ Post adjustment</button>}
         </div>
         <div className="overflow-x-auto">
           <table className="table-base">
@@ -148,7 +153,7 @@ export default function ControlsTab() {
         </div>
       )}
 
-      <AdjustmentModal open={adjOpen} onClose={() => setAdjOpen(false)} accounts={accountList} onDone={() => { reloadAdj(); setNotice({ type: "success", text: "Adjustment posted." }); }} />
+      <AdjustmentModal open={adjOpen} onClose={() => setAdjOpen(false)} accounts={accountList} onDone={(queued) => { reloadAdj(); if (!queued) setNotice({ type: "success", text: "Adjustment posted." }); }} />
 
       <PasswordConfirmModal
         open={!!confirmTarget}
@@ -187,6 +192,7 @@ function AdjustmentModal({ open, onClose, accounts, onDone }) {
   const [lines, setLines] = useState(blank());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const { submit: gated } = useFinanceWrite();
 
   function reset() { setDate(today()); setDescription(""); setLines(blank()); setErr(null); }
   function close() { reset(); onClose(); }
@@ -201,13 +207,15 @@ function AdjustmentModal({ open, onClose, accounts, onDone }) {
     setBusy(true);
     setErr(null);
     try {
-      await api.post("/api/finance/adjustments", {
+      const body = {
         date,
         description,
         lines: lines.map((l) => ({ accountCode: l.accountCode, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, memo: l.memo })),
-      });
+      };
+      const res = await gated((token) => api.post("/api/finance/adjustments", withConfirmBody(body, token)));
+      if (res === null) return; // approver cancelled the password prompt
       close();
-      onDone();
+      onDone(Boolean(res.queued));
     } catch (e2) {
       setErr(e2.message);
     } finally {

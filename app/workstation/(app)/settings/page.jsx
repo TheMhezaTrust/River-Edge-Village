@@ -31,6 +31,9 @@ function SettingsInner() {
   const canManageUsers = can(me, "users:manage");
   const canViewUsers = can(me, "users:view");
   const canViewAudit = can(me, "audit:view");
+  // Designating a Financial Approver is its own permission and not part of
+  // users:manage — see app/api/admin/users/[id]/approver/route.js.
+  const canDesignateApprovers = can(me, "approvers:manage");
 
   // Operations / Site Manager sees this page for its own profile only: the staff
   // directory, the role matrix and the audit trail all stay out of the tab bar, and
@@ -62,7 +65,7 @@ function SettingsInner() {
       {meLoading && !me ? (
         <LoadingBlock label="Loading session…" />
       ) : activeTab === "users" ? (
-        <UsersTab canManage={canManageUsers} />
+        <UsersTab canManage={canManageUsers} canDesignateApprovers={canDesignateApprovers} />
       ) : activeTab === "roles" ? (
         <RolesTab />
       ) : activeTab === "profile" ? (
@@ -76,7 +79,7 @@ function SettingsInner() {
   );
 }
 
-function UsersTab({ canManage }) {
+function UsersTab({ canManage, canDesignateApprovers }) {
   const { data: users, loading, error, reload } = useFetch("/api/admin/users");
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_USER);
@@ -84,9 +87,23 @@ function UsersTab({ canManage }) {
   const [editForm, setEditForm] = useState(EMPTY_EDIT);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
+  const [approverBusy, setApproverBusy] = useState(null);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const setEdit = (k) => (e) => setEditForm((f) => ({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
+
+  async function toggleApprover(u, next) {
+    setApproverBusy(u.id);
+    setFormError(null);
+    try {
+      await api.put(`/api/admin/users/${u.id}/approver`, { isFinancialApprover: next });
+      reload();
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setApproverBusy(null);
+    }
+  }
 
   function openEdit(u) {
     setEditForm({ name: u.name || "", role: u.role || "", title: u.title || "", phone: u.phone || "", isActive: u.isActive !== false, password: "" });
@@ -136,10 +153,29 @@ function UsersTab({ canManage }) {
         {canManage ? <span /> : <ReadOnlyNote label="the staff directory" />}
         {canManage && <button className="btn-primary btn-sm" onClick={() => { setForm(EMPTY_USER); setFormError(null); setAddOpen(true); }}>+ Add User</button>}
       </div>
+
+      {formError && !addOpen && !editUser && (
+        <div className="mb-3"><Alert type="error" onClose={() => setFormError(null)}>{formError}</Alert></div>
+      )}
+
+      {canDesignateApprovers && (
+        <p className="mb-3 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-600">
+          <strong className="text-gray-800">Financial Approver</strong> — a designated approver&rsquo;s password applies a
+          change to a payment, jar, expense, distribution or the books outright. Everybody else&rsquo;s Save lodges the
+          change under Finance → Approvals instead, for an approver to accept or decline. Administrators always sign off
+          and cannot be switched off; the designation may only go to a role that can read the Trust&rsquo;s financials.
+          Taking it away takes effect on that person&rsquo;s next request.
+        </p>
+      )}
+
       <div className="card overflow-x-auto">
         <table className="table-base">
           <thead>
-            <tr><th>Name</th><th>Email</th><th>Role</th><th>Title</th><th>Status</th><th>Last Login</th><th></th></tr>
+            <tr>
+              <th>Name</th><th>Email</th><th>Role</th>
+              {canDesignateApprovers && <th className="text-center">Financial Approver</th>}
+              <th>Title</th><th>Status</th><th>Last Login</th><th></th>
+            </tr>
           </thead>
           <tbody>
             {users.map((u) => (
@@ -147,6 +183,17 @@ function UsersTab({ canManage }) {
                 <td className="font-semibold text-forest-700">{u.name}</td>
                 <td className="text-xs">{u.email}</td>
                 <td className="text-xs">{ROLES[u.role] || u.role}</td>
+                {canDesignateApprovers && (
+                  <td className="text-center">
+                    <input
+                      type="checkbox"
+                      aria-label={`${u.name} is a Financial Approver`}
+                      checked={Boolean(u.approver)}
+                      disabled={approverBusy === u.id}
+                      onChange={(e) => toggleApprover(u, e.target.checked)}
+                    />
+                  </td>
+                )}
                 <td className="text-xs text-gray-600">{u.title || "-"}</td>
                 <td>{u.isActive ? <StatusPill status="ACTIVE" /> : <span className="pill pill-rejected">Inactive</span>}</td>
                 <td className="text-xs whitespace-nowrap">{u.lastLoginAt ? dateTimeFmt(u.lastLoginAt) : "Never"}</td>
@@ -167,7 +214,7 @@ function UsersTab({ canManage }) {
                 </td>
               </tr>
             ))}
-            {users.length === 0 && <tr><td colSpan={7} className="text-center text-gray-500 py-10">No users found.</td></tr>}
+            {users.length === 0 && <tr><td colSpan={canDesignateApprovers ? 8 : 7} className="text-center text-gray-500 py-10">No users found.</td></tr>}
           </tbody>
         </table>
       </div>

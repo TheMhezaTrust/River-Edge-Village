@@ -45,9 +45,17 @@
 5. **Period locking** (Finance → Periods & Audit, Finance Admin): **Close Period** permanently locks a month or year (password-confirmed). After that nobody — not even an Administrator — can edit or delete a transaction in it. The only fix is a balanced **Adjustment** posted into an open period. Close a month only once it is reconciled. **Verify chain** re-checks the hash-chained audit log for tampering.
 6. **Reports** (Finance → Reports): Trial Balance, General Ledger, Income Statement, Balance Sheet and Cash Flow, plus an Accountant Export (single journal-line CSV for Sage/Xero/QuickBooks). Each is CSV-downloadable and print-to-PDF. **Opening balances** are keyed here once, from the Trust's real books — the sheet must balance.
 7. **Distributions & IT3(t)** (Finance → Distributions, Finance Admin): record money paid *out* to a beneficiary (income distribution or capital return) with their ID number. The **IT3(t)** tab summarises a South African tax year (1 March – end February) per beneficiary for SARS — print or export it, and confirm figures with the accountant before submitting. The register is empty until a real payout exists, which is correct.
-8. Payroll: gross less PAYE/UIF/SDL = net; generate payslips before month-end.
+8. **Two signatures on the Trust's money** (Finance → Approvals): no one person changes the books alone. Editing or deleting a **payment**, deleting an **income row**, adding or deleting an **expense**, renaming or deleting a **budget jar**, changing the jar **percentages** or **transferring** between jars, posting an **adjustment**, recording a **distribution** or keying **opening balances** goes through a maker-checker gate:
+   - **If you are a designated Financial Approver**, you are asked for your own password and the change is written immediately, under your name.
+   - **If you are not**, nothing is written. The screen says **"Change submitted for approval."** and the request appears under **Finance → Approvals** for an approver to accept or decline. Tick **Include decided requests** to see what became of yours.
+   - An approver **cannot decide a request they lodged themselves** — four eyes means four eyes.
+   - Both outcomes are password-confirmed and may carry a note for the record. A decline closes the request and leaves the books as they are.
+   - If the record changed after you lodged the request, approving it is refused with **"has since changed"** — raise the change again against what is on record now. If the books themselves refuse it (a period has since closed, a jar has since run dry) the request stays pending so the cause can be fixed; nothing was written.
+   - **Not** queued: capturing a **new** payment or a **new** income row (that is ordinary member-facing work), creating an empty jar, payroll, and closing a period.
+   - Approvers are designated by the **Main Administrator** in Settings → Users → **Financial Approver**. The Main Administrator is always an approver.
+9. Payroll: gross less PAYE/UIF/SDL = net; generate payslips before month-end. Payroll sits outside the maker-checker gate.
 
-**Exercise:** record a R7,500 instalment, watch it split across the jars on the Budget tab, then find it in the Trial Balance and the cash-flow chart.
+**Exercise:** record a R7,500 instalment, watch it split across the jars on the Budget tab, then find it in the Trial Balance and the cash-flow chart. Then correct that payment's reference and watch it queue under **Finance → Approvals** rather than landing.
 
 ## Session 4: Compliance & Departments (45 min — Administrator; others attend to understand the record)
 
@@ -71,7 +79,7 @@ Only the Administrator can change department records and follow-up dates; every 
 4. When you create a member, verify their identity against their documents first and capture the erf allocation. Until Finance records payments, the member's portal shows the full erf price as outstanding.
 5. Issuing a member's portal login (setting their password) is a separate step handled by the administrator. Never share a password by email or SMS as the only step; verify who you are speaking to first.
 6. Uploaded files are stored outside the web root and are only served through authenticated download routes; a member can fetch their own files, staff with member/document view rights can fetch any. Never email a document link as a way of sharing it.
-7. Internal messages for one-to-one; announcements for team-wide news. A message can also be sent to everybody at once with **- Select All Staff -** at the top of the recipient list — that is still not a group conversation: each person gets it from you alone, and a **Reply** comes back to you and to nobody else who received it. Only the Administrator sees the software owner in that list, and only the Administrator can message them.
+7. Internal messages for one-to-one; announcements for team-wide news. The **Recipient** field is a list of **checkboxes**: tick everybody the message should reach, and the line above the list counts how many you have picked. **- Select All Staff -** at the top ticks or clears the whole office in one action. Picking several people is still not a group conversation — one send writes **one private thread per recipient**, each person gets it from you alone, and a **Reply** pre-fills that one sender and reaches nobody else who got the same words. The list is checked on the server: if it holds one account you may not address, the whole send is refused and nothing goes out to anybody. Only the Main Administrator sees the software owner in that list, and only the Main Administrator can message them.
 8. Templates (Communication tab) standardize payment reminders and follow-ups.
 9. The **Terms and Conditions of Sale** (`/terms`) are public and binding on every buyer — know where clause 6 (payment and the non-payment ladder), clause 7 (Right of Use Certificate and transfer fee) and clause 9 (Community Constitution) sit, because most member calls start there.
 
@@ -79,6 +87,7 @@ Only the Administrator can change department records and follow-up dates; every 
 
 - Never share credentials; Administrators issue and reset accounts.
 - Role changes are made by the Administrator (Bongani Sifiniza) and recorded in the meeting minutes.
+- **Changes to the Trust's money need two signatures.** A designated **Financial Approver** confirms a change under their own password; everybody else can only lodge it, and it lands when an approver accepts it (Session 3, step 8). Nobody may approve their own request. Approvers are designated by the **Main Administrator** in Settings → Users → **Financial Approver** — a privilege kept out of ordinary user management precisely because whoever can hand it out could appoint themselves the second pair of eyes. Revoking the flag takes effect immediately and is written to the audit log.
 - Suspicious activity: check the audit log (Settings → Audit — every role except Operations / Site Manager, which has no audit access) and report to the Administrator. The audit log records **what changed**; the **Security Center** records **who tried to get in**.
 - The **Security Center** is visible to the Main Administrator and the software owner only — no other role, not even another administrator, sees the tab. It records failed sign-ins (escalating to a HIGH alert after 5 failed attempts from one address in 15 minutes), attempts to open a page or API route the user's role forbids, attempts by one member to open another member's documents or tickets, and changes to payment or beneficiary records with the old and new values side by side. Red is an alert, orange is something to review, green is ordinary noise kept on record.
 - **A security event cannot be edited or deleted by anybody, including the Main Administrator.** It is evidence. The only way to remove a row is to remove it in the database as the Trust owner, which is itself a decision to be explained rather than made quietly.
@@ -108,10 +117,13 @@ Only the Administrator can change department records and follow-up dates; every 
 | Mark an inquiry Contacted | Inquiries → status dropdown *(Administrator, Finance & Member Records, Operations / Site Manager)* |
 | Find a member's cell number or email | Members → search by name, email, phone or plot *(every role — Operations / Site Manager sees contact details and plot number only)* |
 | Record a payment | Members → member → Record Payment *(Administrator, Finance Admin, Finance & Member Records)* |
+| Correct or delete a payment | Members → member → payment row *(approver: password, applied now; anybody else: queued for approval)* |
+| See changes waiting on you | Finance → Approvals *(designated Financial Approvers — you cannot decide a request you lodged)* |
+| Track a change you asked for | Finance → Approvals → tick **Include decided requests** |
 | Reserve a plot | Plots → click plot → Mark Reserved *(Administrator, Finance & Member Records)* |
 | Check BCMM status | Departments → BCMM card |
 | Post team news | Communication → Announcements *(Administrator, Finance & Member Records)* |
-| Message the whole office at once | Communication → Compose → **- Select All Staff -** *(Administrator, Finance & Member Records)* — replies still come back to you alone |
+| Message several people at once | Communication → Compose → tick each recipient, or **- Select All Staff -** for the whole office *(Administrator, Finance & Member Records)* — one send still writes a private thread per person, and replies come back to you alone |
 | Message the software owner | Communication → Compose *(Main Administrator only — the account is not in anybody else's recipient list)* |
 | Assign work | Tasks → Add Task *(Administrator, Finance & Member Records)* |
 | Answer a member's ticket | Support Inbox → open the ticket → Reply *(your own routed tickets)* |
@@ -121,3 +133,4 @@ Only the Administrator can change department records and follow-up dates; every 
 | See who tried to get in | Security Center *(Main Administrator and software owner only)* |
 | Download every member as a file | Not possible in the workstation, by design — the Trust owner takes the extract straight from the database provider |
 | Add a staff user | Settings → Users (Admin only) |
+| Designate a Financial Approver | Settings → Users → **Financial Approver** checkbox *(Main Administrator only — the column is not shown to anybody else)* |

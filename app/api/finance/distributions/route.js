@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
-import { guard, audit } from "@/lib/auth";
+import { guard, guardAny, audit } from "@/lib/auth";
 import { ok, bad, created } from "@/lib/api";
+import { zarFull } from "@/lib/format";
+import { gateFinancialWrite } from "@/lib/finance-approvals";
 import { ledgerReady, postDistribution, deleteSourceTransaction, assertPeriodOpen, saTaxYearRange } from "@/lib/ledger";
 
 const NATURES = ["INCOME_DISTRIBUTION", "CAPITAL_RETURN"];
@@ -23,7 +25,7 @@ export async function GET(req) {
 }
 
 export async function POST(req) {
-  const { user, error } = await guard("finance:admin");
+  const { user, error } = await guardAny(["finance:admin", "finance:propose"]);
   if (error) return error;
   try {
     const b = await req.json();
@@ -35,6 +37,21 @@ export async function POST(req) {
     const date = b.date ? new Date(b.date) : new Date();
     if (Number.isNaN(date.getTime())) return bad("A valid date is required.");
     await assertPeriodOpen(date);
+
+    // A distribution is money leaving the Trust for a beneficiary and the source of
+    // an IT3(t), so it is not paid out on one person's say-so.
+    const gate = await gateFinancialWrite({
+      user,
+      req,
+      target: "DISTRIBUTION",
+      action: "CREATE",
+      summary: `Pay ${zarFull(amount)} to ${recipientName}`,
+      snapshot: { date, recipientName, amount, nature },
+      method: "POST",
+      path: "/api/finance/distributions",
+      body: b,
+    });
+    if (gate.response) return gate.response;
 
     const accountIds = await ledgerReady();
     const record = await prisma.$transaction(async (tx) => {
@@ -63,7 +80,7 @@ export async function POST(req) {
 }
 
 export async function DELETE(req) {
-  const { user, error } = await guard("finance:admin");
+  const { user, error } = await guardAny(["finance:admin", "finance:propose"]);
   if (error) return error;
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return bad("id is required");
@@ -75,6 +92,20 @@ export async function DELETE(req) {
     if (e.code === "PERIOD_LOCKED") return bad(e.message, 409);
     throw e;
   }
+
+  const gate = await gateFinancialWrite({
+    user,
+    req,
+    target: "DISTRIBUTION",
+    action: "DELETE",
+    entityId: dist.id,
+    summary: `Delete the ${zarFull(dist.amount)} distribution to ${dist.recipientName}`,
+    snapshot: dist,
+    method: "DELETE",
+    path: `/api/finance/distributions?id=${dist.id}`,
+  });
+  if (gate.response) return gate.response;
+
   await prisma.$transaction(async (tx) => {
     await deleteSourceTransaction(tx, "DISTRIBUTION", dist.id);
     await tx.distribution.delete({ where: { id: dist.id } });

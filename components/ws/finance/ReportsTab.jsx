@@ -5,6 +5,7 @@ import { api } from "@/lib/api-client";
 import { useFetch, LoadingBlock, ErrorBlock } from "@/components/ws/common";
 import { usePermissions, ReadOnlyNote } from "@/components/ws/permissions";
 import { Field, Alert } from "@/components/ui";
+import { useFinanceWrite, withConfirmBody } from "@/components/ws/finance/ApprovalGate";
 import { zarFull, dateFmt } from "@/lib/format";
 
 const REPORTS = [
@@ -35,7 +36,10 @@ export default function ReportsTab() {
 // ---------------------------------------------------------------------------
 function OpeningBalancesPanel() {
   const { can } = usePermissions();
-  const canEdit = can("finance:admin");
+  // A maker may prepare a sheet but cannot key it: the write goes through the
+  // dual-authorisation gate and lands only when an approver confirms it.
+  const canEdit = can("finance:admin") || can("finance:propose");
+  const { submit: gated } = useFinanceWrite();
   const { data, loading, error, reload } = useFetch("/api/finance/opening-balances");
   const [asAt, setAsAt] = useState(today());
   const [sheet, setSheet] = useState({}); // accountCode → { debit, credit }
@@ -81,8 +85,11 @@ function OpeningBalancesPanel() {
       const entries = Object.keys(sheet)
         .map((code) => ({ accountCode: code, debit: Number(sheet[code]?.debit) || 0, credit: Number(sheet[code]?.credit) || 0 }))
         .filter((e) => e.debit !== 0 || e.credit !== 0);
-      const res = await api.post("/api/finance/opening-balances", { asAt, entries });
-      setNotice({ type: "success", text: `Opening balances posted as ${res.txnNo} (${zarFull(res.totalDebit)} across ${res.lines} accounts).` });
+      const res = await gated((token) => api.post("/api/finance/opening-balances", withConfirmBody({ asAt, entries }, token)));
+      if (res === null) return; // approver cancelled the password prompt
+      if (!res.queued) {
+        setNotice({ type: "success", text: `Opening balances posted as ${res.txnNo} (${zarFull(res.totalDebit)} across ${res.lines} accounts).` });
+      }
       reload();
     } catch (e) {
       setNotice({ type: "error", text: e.message });

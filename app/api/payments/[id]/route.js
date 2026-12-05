@@ -1,10 +1,11 @@
 import { prisma } from "@/lib/prisma";
-import { guard, audit, verifyConfirmToken } from "@/lib/auth";
+import { guardAny, audit } from "@/lib/auth";
 import { ok, bad } from "@/lib/api";
 import { ensureMemberRecordColumns } from "@/lib/provision";
 import { incomeDescription } from "@/lib/payment-income";
-import { METHOD_LABELS } from "@/lib/format";
+import { METHOD_LABELS, zarFull } from "@/lib/format";
 import { resyncIncomeTransaction, deleteSourceTransaction, assertPeriodOpen } from "@/lib/ledger";
+import { gateFinancialWrite } from "@/lib/finance-approvals";
 import { logSensitiveDataChange } from "@/lib/security-events";
 import { clientIp } from "@/lib/rate-limit";
 
@@ -24,19 +25,17 @@ async function periodGuard(...dates) {
 }
 
 // Correcting a payment that has already been captured rewrites the Trust's recorded
-// income, so it is held behind payments:correct (administrators only) *and* a fresh
-// password confirmation, unlike simply adding a new payment.
+// income. Whoever applies it must hold payments:correct and re-enter their password;
+// whoever may only ask for it holds finance:propose, and their request is lodged for
+// an approver instead of written. Which of the two happens is decided by
+// gateFinancialWrite at the point each handler would otherwise write.
 async function authorize(req, params) {
-  const { user, error } = await guard("payments:correct");
+  const { user, error } = await guardAny(["payments:correct", "finance:propose"]);
   if (error) return { error };
 
   // The body is read once here and handed back, because a request stream cannot be
   // parsed twice. DELETE callers send the token as a query parameter instead.
   const body = await req.json().catch(() => ({}));
-  const token = req.nextUrl.searchParams.get("confirmToken") || body.confirmToken;
-  if (!(await verifyConfirmToken(token))) {
-    return { error: bad("Password confirmation required or expired. Please try again.", 401) };
-  }
 
   const { id } = await params;
   // Awaited before the query: `include: { income }` selects Income.paymentId.
@@ -46,6 +45,7 @@ async function authorize(req, params) {
     include: { member: { include: { plots: true } }, plot: true, income: true },
   });
   if (!payment) return { error: bad("Payment not found", 404) };
+
   return { user, payment, body };
 }
 
@@ -95,6 +95,23 @@ export async function PUT(req, { params }) {
     note: payment.note,
     plotId: payment.plotId,
   };
+
+  // Validated, period-checked and with the before-image in hand: everything an
+  // approver needs to judge it, and nothing written to the books yet.
+  const gate = await gateFinancialWrite({
+    user,
+    req,
+    target: "PAYMENT",
+    action: "UPDATE",
+    entityId: payment.id,
+    summary: `Correct the ${zarFull(payment.amount)} payment from ${member.fullName}`,
+    snapshot: before,
+    method: "PUT",
+    path: `/api/payments/${payment.id}`,
+    body: data,
+  });
+  if (gate.response) return gate.response;
+
   const nextPlot =
     "plotId" in data ? member.plots.find((p) => p.id === data.plotId) ?? null : payment.plot;
 
@@ -153,6 +170,26 @@ export async function DELETE(req, { params }) {
 
   const locked = await periodGuard(payment.date);
   if (locked) return locked;
+
+  const gate = await gateFinancialWrite({
+    user,
+    req,
+    target: "PAYMENT",
+    action: "DELETE",
+    entityId: payment.id,
+    summary: `Delete the ${zarFull(payment.amount)} payment from ${payment.member.fullName}`,
+    snapshot: {
+      amount: payment.amount,
+      date: payment.date,
+      method: payment.method,
+      reference: payment.reference,
+      note: payment.note,
+      plotId: payment.plotId,
+    },
+    method: "DELETE",
+    path: `/api/payments/${payment.id}`,
+  });
+  if (gate.response) return gate.response;
 
   await prisma.$transaction(async (tx) => {
     // Deleted explicitly rather than left to the ON DELETE SET NULL on the link: an

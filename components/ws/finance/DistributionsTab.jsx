@@ -6,6 +6,7 @@ import { useFetch, LoadingBlock, ErrorBlock, ConfirmButton } from "@/components/
 import { usePermissions, ReadOnlyNote } from "@/components/ws/permissions";
 import { Modal, Field, Alert } from "@/components/ui";
 import { zarFull, dateFmt } from "@/lib/format";
+import { useFinanceWrite, withConfirmToken, withConfirmBody } from "@/components/ws/finance/ApprovalGate";
 
 const NATURES = [
   ["INCOME_DISTRIBUTION", "Income distribution"],
@@ -25,7 +26,8 @@ function currentTaxYear() {
 // payout is recorded — and an empty IT3(t) is the truthful answer, not a gap.
 export default function DistributionsTab() {
   const { can } = usePermissions();
-  const canEdit = can("finance:admin");
+  const canEdit = can("finance:admin") || can("finance:propose");
+  const { submit: gated } = useFinanceWrite();
 
   const { data: distributions, loading, error, reload } = useFetch("/api/finance/distributions");
   const [addOpen, setAddOpen] = useState(false);
@@ -73,8 +75,9 @@ export default function DistributionsTab() {
                         confirmText={`Delete distribution to ${d.recipientName} (${zarFull(d.amount)})?`}
                         onConfirm={async () => {
                           try {
-                            await api.del(`/api/finance/distributions?id=${d.id}`);
-                            setNotice({ type: "success", text: "Distribution deleted." });
+                            const res = await gated((token) => api.del(withConfirmToken(`/api/finance/distributions?id=${d.id}`, token)));
+                            if (res === null) return;
+                            if (!res.queued) setNotice({ type: "success", text: "Distribution deleted." });
                             reload();
                           } catch (e) {
                             setNotice({ type: "error", text: e.message });
@@ -107,7 +110,12 @@ export default function DistributionsTab() {
       <DistributionModal
         open={addOpen}
         onClose={() => setAddOpen(false)}
-        onDone={() => { reload(); setNotice({ type: "success", text: "Distribution recorded and posted to the ledger." }); }}
+        onDone={(queued) => {
+          reload();
+          // A queued payout has not been posted, so claiming it has would be the one
+          // message here that could mislead somebody reconciling the register.
+          if (!queued) setNotice({ type: "success", text: "Distribution recorded and posted to the ledger." });
+        }}
       />
     </div>
   );
@@ -221,6 +229,7 @@ function It3tPanel() {
 }
 
 function DistributionModal({ open, onClose, onDone }) {
+  const { submit: gated } = useFinanceWrite();
   const today = () => new Date().toISOString().slice(0, 10);
   const blank = () => ({ date: today(), recipientName: "", recipientIdNumber: "", memberId: "", amount: "", nature: "INCOME_DISTRIBUTION", note: "" });
   const [form, setForm] = useState(blank());
@@ -263,7 +272,7 @@ function DistributionModal({ open, onClose, onDone }) {
     setBusy(true);
     setErr(null);
     try {
-      await api.post("/api/finance/distributions", {
+      const body = {
         date: form.date,
         recipientName: form.recipientName,
         recipientIdNumber: form.recipientIdNumber || null,
@@ -271,9 +280,11 @@ function DistributionModal({ open, onClose, onDone }) {
         amount: Number(form.amount),
         nature: form.nature,
         note: form.note || null,
-      });
+      };
+      const res = await gated((token) => api.post("/api/finance/distributions", withConfirmBody(body, token)));
+      if (res === null) return;
       close();
-      onDone();
+      onDone(Boolean(res.queued));
     } catch (e2) {
       setErr(e2.message);
     } finally {

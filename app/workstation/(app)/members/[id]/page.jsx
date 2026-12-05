@@ -10,7 +10,7 @@ import { Modal, Field, StatusPill, Alert } from "@/components/ui";
 import PortalAccessPanel from "@/components/ws/PortalAccessPanel";
 import CertificateVault from "@/components/ws/CertificateVault";
 import PaymentAuditLog from "@/components/ws/PaymentAuditLog";
-import PasswordConfirmModal from "@/components/ws/PasswordConfirmModal";
+import { ApprovalGateProvider, useFinanceWrite, withConfirmToken, withConfirmBody } from "@/components/ws/finance/ApprovalGate";
 import MemberBeneficiaries from "@/components/ws/MemberBeneficiaries";
 import { zarFull, dateFmt, METHOD_LABELS } from "@/lib/format";
 
@@ -23,13 +23,27 @@ const dateInput = (d) => (d ? new Date(d).toISOString().slice(0, 10) : "");
 const UNSYNCED_INCOME =
   "This payment was captured before payments were linked to the income ledger, so its income record could not be updated automatically. Correct it by hand under Finance → Income so the cashflow report matches this statement.";
 
+// Correcting a payment is a money-moving write, so it runs through the same
+// dual-authorisation gate the Finance module uses: applied on an approver's password,
+// lodged for approval for everybody else. The provider has to sit above the page
+// because the page itself calls the gate.
 export default function MemberDetailPage() {
+  return (
+    <ApprovalGateProvider>
+      <MemberDetailInner />
+    </ApprovalGateProvider>
+  );
+}
+
+function MemberDetailInner() {
   const { id } = useParams();
   const { can } = usePermissions();
+  const { submit: gated } = useFinanceWrite();
   const canEditMember = can("members:manage");
   const canRecordPayment = can("finance:manage");
   const canEditPlots = can("plots:manage");
-  const canCorrectPayments = can("payments:correct");
+  // A maker may ask for a correction even though they may not apply one.
+  const canCorrectPayments = can("payments:correct") || can("finance:propose");
   const canManageDocuments = can("documents:manage");
   // POPIA: the gate lib/popia.js reduces the API response on. Without it the payload
   // holds name, phone, email and plots only, so the full profile below cannot render
@@ -45,8 +59,6 @@ export default function MemberDetailPage() {
   const [assignOpen, setAssignOpen] = useState(false);
   const [available, setAvailable] = useState(null);
   const [payEditForm, setPayEditForm] = useState(null);
-  // A password re-confirmation waiting to run: { title, description, run(token) }.
-  const [confirm, setConfirm] = useState(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -235,42 +247,45 @@ export default function MemberDetailPage() {
     });
   }
 
-  function submitPayEdit(e) {
+  async function submitPayEdit(e) {
     e.preventDefault();
     setFormError(null);
+    setBusy(true);
     const form = payEditForm;
-    setConfirm({
-      title: "Confirm this correction",
-      description:
-        "You are changing a payment the Trust has already recorded as received. The member's statement and the income ledger will both move. Re-enter your password to continue.",
-      run: async (token) => {
-        const res = await api.put(`/api/payments/${form.id}`, {
-          amount: Number(form.amount),
-          date: form.date,
-          method: form.method,
-          reference: form.reference,
-          note: form.note,
-          plotId: form.plotId,
-          confirmToken: token,
-        });
-        setPayEditForm(null);
-        if (res.incomeSynced === false) setNotice(UNSYNCED_INCOME);
-        reload();
-      },
-    });
+    const body = {
+      amount: Number(form.amount),
+      date: form.date,
+      method: form.method,
+      reference: form.reference,
+      note: form.note,
+      plotId: form.plotId,
+    };
+    try {
+      const res = await gated((token) => api.put(`/api/payments/${form.id}`, withConfirmBody(body, token)));
+      if (res === null) return; // approver cancelled the password prompt
+      setPayEditForm(null);
+      if (!res.queued && res.incomeSynced === false) setNotice(UNSYNCED_INCOME);
+      reload();
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
-  function askDeletePayment(p) {
+  async function deletePayment(p) {
     setFormError(null);
-    setConfirm({
-      title: "Delete this payment?",
-      description: `${zarFull(p.amount)} received on ${dateFmt(p.date)}${p.reference ? ` (reference ${p.reference})` : ""} will be removed from this member's statement and from the Trust's income records. This cannot be undone.`,
-      run: async (token) => {
-        const res = await api.del(`/api/payments/${p.id}?confirmToken=${encodeURIComponent(token)}`);
-        if (res.incomeSynced === false) setNotice(UNSYNCED_INCOME);
-        reload();
-      },
-    });
+    setBusy(true);
+    try {
+      const res = await gated((token) => api.del(withConfirmToken(`/api/payments/${p.id}`, token)));
+      if (res === null) return;
+      if (!res.queued && res.incomeSynced === false) setNotice(UNSYNCED_INCOME);
+      reload();
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -522,7 +537,17 @@ export default function MemberDetailPage() {
                       {canCorrectPayments && (
                         <td className="whitespace-nowrap text-right">
                           <button className="btn-ghost btn-sm" disabled={busy} onClick={() => openPayEdit(p)}>Edit</button>
-                          <button className="btn-ghost btn-sm text-red-600" disabled={busy} onClick={() => askDeletePayment(p)}>Delete</button>
+                          <button
+                            className="btn-ghost btn-sm text-red-600"
+                            disabled={busy}
+                            onClick={() => {
+                              if (window.confirm(`${zarFull(p.amount)} received on ${dateFmt(p.date)}${p.reference ? ` (reference ${p.reference})` : ""} will be removed from this member's statement and from the Trust's income records. This cannot be undone.`)) {
+                                deletePayment(p);
+                              }
+                            }}
+                          >
+                            Delete
+                          </button>
                         </td>
                       )}
                     </tr>
@@ -532,8 +557,9 @@ export default function MemberDetailPage() {
             )}
             {canCorrectPayments && member.payments.length > 0 && (
               <p className="border-t border-gray-100 px-6 py-3 text-xs text-gray-500">
-                Editing or deleting a past payment rewrites the Trust's recorded income, so it is restricted to
-                Administrators and asks for your password each time.
+                Editing or deleting a past payment rewrites the Trust&rsquo;s recorded income, so no one person can do it
+                alone: a designated Financial Approver confirms with their password and the change lands, anybody else
+                lodges it for an approver to accept or decline.
               </p>
             )}
           </div>
@@ -763,17 +789,6 @@ export default function MemberDetailPage() {
           </form>
         )}
       </Modal>
-
-      <PasswordConfirmModal
-        open={Boolean(confirm)}
-        onClose={() => setConfirm(null)}
-        title={confirm?.title}
-        description={confirm?.description}
-        onConfirmed={async (token) => {
-          await confirm.run(token);
-          setConfirm(null);
-        }}
-      />
     </div>
   );
 }

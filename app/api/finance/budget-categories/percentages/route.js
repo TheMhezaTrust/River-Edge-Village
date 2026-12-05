@@ -1,14 +1,15 @@
 import { prisma } from "@/lib/prisma";
-import { guard, audit } from "@/lib/auth";
+import { guardAny, audit } from "@/lib/auth";
 import { ok, bad } from "@/lib/api";
 import { seedLedger } from "@/lib/ledger";
+import { gateFinancialWrite } from "@/lib/finance-approvals";
 
 // Set every active jar's share in one operation. The total must be exactly 100% —
 // the split engine routes each incoming payment by these percentages, so a total
 // under or over 100 would under- or over-allocate real money. Changing them affects
 // future payments only; past allocations keep the percentage snapshotted at the time.
 export async function PUT(req) {
-  const { user, error } = await guard("finance:admin");
+  const { user, error } = await guardAny(["finance:admin", "finance:propose"]);
   if (error) return error;
   try {
     await seedLedger();
@@ -41,6 +42,22 @@ export async function PUT(req) {
     }
 
     const before = categories.map((c) => ({ id: c.id, name: c.name, percentage: c.percentage }));
+
+    // The split decides where every future payment's money goes, so it is not a
+    // change one person makes alone.
+    const gate = await gateFinancialWrite({
+      user,
+      req,
+      target: "BUDGET_PERCENTAGES",
+      action: "UPDATE",
+      summary: "Reallocate the budget split between the jars",
+      snapshot: before,
+      method: "PUT",
+      path: "/api/finance/budget-categories/percentages",
+      body: b,
+    });
+    if (gate.response) return gate.response;
+
     await prisma.$transaction(
       updates.map((u) => prisma.budgetCategory.update({ where: { id: u.id }, data: { percentage: u.percentage } })),
     );

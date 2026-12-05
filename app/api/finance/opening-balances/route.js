@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
-import { guard, audit } from "@/lib/auth";
+import { guard, guardAny, audit } from "@/lib/auth";
 import { ok, bad } from "@/lib/api";
+import { zarFull } from "@/lib/format";
+import { gateFinancialWrite } from "@/lib/finance-approvals";
 import { ensureLedgerTables } from "@/lib/provision";
 import { ledgerReady, createLedgerTransaction, assertPeriodOpen } from "@/lib/ledger";
 
@@ -21,7 +23,7 @@ export async function GET(req) {
 }
 
 export async function POST(req) {
-  const { user, error } = await guard("finance:admin");
+  const { user, error } = await guardAny(["finance:admin", "finance:propose"]);
   if (error) return error;
   try {
     const b = await req.json();
@@ -48,6 +50,23 @@ export async function POST(req) {
       return bad(`The opening sheet must balance: debits ${totalDebit} ≠ credits ${totalCredit}.`);
     }
     await assertPeriodOpen(asAt);
+
+    // Keyed by its date so a second sheet for the same day is refused as a
+    // duplicate rather than quietly queued behind the first.
+    const asAtKey = asAt.toISOString().slice(0, 10);
+    const gate = await gateFinancialWrite({
+      user,
+      req,
+      target: "OPENING_BALANCE",
+      action: "CREATE",
+      entityId: asAtKey,
+      summary: `Key the opening balances as at ${asAtKey} (${zarFull(totalDebit)})`,
+      snapshot: { asAt: asAtKey, totalDebit, lines },
+      method: "POST",
+      path: "/api/finance/opening-balances",
+      body: b,
+    });
+    if (gate.response) return gate.response;
 
     const result = await prisma.$transaction(async (tx) => {
       // Replace any opening sheet already keyed for this exact date.

@@ -6,7 +6,7 @@ import { Modal, Field, Alert } from "@/components/ui";
 
 // Re-enter-password gate for sensitive actions. On success it hands the caller a
 // short-lived confirm token to send with the real request; the API re-checks it.
-export default function PasswordConfirmModal({ open, onClose, onConfirmed, title = "Confirm your password", description }) {
+export default function PasswordConfirmModal({ open, onClose, onConfirmed, title = "Confirm your password", description, children }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -41,6 +41,7 @@ export default function PasswordConfirmModal({ open, onClose, onConfirmed, title
         {description || "For your security, re-enter your password to confirm this action."}
       </p>
       <form onSubmit={submit} className="grid gap-4" autoComplete="off">
+        {children}
         <Field label="Password" required>
           <input
             className="input"

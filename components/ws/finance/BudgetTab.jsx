@@ -6,13 +6,18 @@ import { useFetch, LoadingBlock, ErrorBlock, ConfirmButton } from "@/components/
 import { usePermissions, ReadOnlyNote } from "@/components/ws/permissions";
 import { Modal, Field, Alert } from "@/components/ui";
 import { zarFull } from "@/lib/format";
+import { useFinanceWrite, withConfirmToken, withConfirmBody } from "@/components/ws/finance/ApprovalGate";
 
 // The budget "jars": every incoming payment is split across these by percentage, and
-// every expense draws one down. Editing is held behind finance:admin, so ordinary
-// administrators see the balances read-only.
+// every expense draws one down. Applying a change is held behind finance:admin; a
+// holder of finance:propose may ask for one, which the gate below turns into a
+// request for a Financial Approver. Creating an empty jar moves no money, so it stays
+// an administrator-only write and is hidden from everybody else.
 export default function BudgetTab() {
   const { can } = usePermissions();
-  const canEdit = can("finance:admin");
+  const canAdmin = can("finance:admin");
+  const canEdit = canAdmin || can("finance:propose");
+  const { submit: gated } = useFinanceWrite();
   const { data, loading, error, reload } = useFetch("/api/finance/budget-categories");
   const [notice, setNotice] = useState(null);
 
@@ -45,10 +50,19 @@ export default function BudgetTab() {
     setBusy(true);
     setNotice(null);
     try {
-      await api.put("/api/finance/budget-categories/percentages", {
-        percentages: Object.entries(pctDraft).map(([id, percentage]) => ({ id: Number(id), percentage: Number(percentage) })),
-      });
-      setNotice({ type: "success", text: "Allocation percentages saved. They apply to payments recorded from now on." });
+      const res = await gated((token) =>
+        api.put(
+          "/api/finance/budget-categories/percentages",
+          withConfirmBody(
+            { percentages: Object.entries(pctDraft).map(([id, percentage]) => ({ id: Number(id), percentage: Number(percentage) })) },
+            token,
+          ),
+        ),
+      );
+      if (res === null) return;
+      if (!res.queued) {
+        setNotice({ type: "success", text: "Allocation percentages saved. They apply to payments recorded from now on." });
+      }
       reload();
     } catch (e) {
       setNotice({ type: "error", text: e.message });
@@ -61,11 +75,14 @@ export default function BudgetTab() {
     setBusy(true);
     setNotice(null);
     try {
-      const res = await api.del(`/api/finance/budget-categories/${c.id}`);
-      setNotice({
-        type: "success",
-        text: res.deleted ? `Deleted "${c.name}".` : `"${c.name}" was archived — it has transaction history an auditor must still see, so it is deactivated rather than erased.`,
-      });
+      const res = await gated((token) => api.del(withConfirmToken(`/api/finance/budget-categories/${c.id}`, token)));
+      if (res === null) return;
+      if (!res.queued) {
+        setNotice({
+          type: "success",
+          text: res.deleted ? `Deleted "${c.name}".` : `"${c.name}" was archived — it has transaction history an auditor must still see, so it is deactivated rather than erased.`,
+        });
+      }
       reload();
     } catch (e) {
       setNotice({ type: "error", text: e.message });
@@ -99,7 +116,7 @@ export default function BudgetTab() {
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h3 className="font-bold text-gray-900">Allocation percentages</h3>
             <div className="flex gap-2">
-              <button className="btn-outline btn-sm" onClick={() => setAddOpen(true)}>+ Add category</button>
+              {canAdmin && <button className="btn-outline btn-sm" onClick={() => setAddOpen(true)}>+ Add category</button>}
               <button className="btn-outline btn-sm" onClick={() => setTransferOpen(true)}>Transfer funds</button>
             </div>
           </div>
@@ -216,6 +233,7 @@ function AddCategoryModal({ open, onClose, onDone, setNotice }) {
 }
 
 function RenameModal({ c, onClose, onDone, setNotice }) {
+  const { submit: gated } = useFinanceWrite();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
@@ -226,8 +244,9 @@ function RenameModal({ c, onClose, onDone, setNotice }) {
     setBusy(true);
     setErr(null);
     try {
-      await api.put(`/api/finance/budget-categories/${c.id}`, { name });
-      setNotice({ type: "success", text: "Category renamed." });
+      const res = await gated((token) => api.put(`/api/finance/budget-categories/${c.id}`, withConfirmBody({ name }, token)));
+      if (res === null) return;
+      if (!res.queued) setNotice({ type: "success", text: "Category renamed." });
       onDone();
       onClose();
     } catch (e2) {
@@ -253,6 +272,7 @@ function RenameModal({ c, onClose, onDone, setNotice }) {
 }
 
 function TransferModal({ open, onClose, categories, onDone, setNotice }) {
+  const { submit: gated } = useFinanceWrite();
   const movable = categories.filter((c) => c.isActive && c.available > 0);
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
@@ -265,8 +285,10 @@ function TransferModal({ open, onClose, categories, onDone, setNotice }) {
     setBusy(true);
     setErr(null);
     try {
-      await api.post("/api/finance/budget-categories/transfer", { fromId: Number(fromId), toId: Number(toId), amount: Number(amount) });
-      setNotice({ type: "success", text: "Funds transferred." });
+      const body = { fromId: Number(fromId), toId: Number(toId), amount: Number(amount) };
+      const res = await gated((token) => api.post("/api/finance/budget-categories/transfer", withConfirmBody(body, token)));
+      if (res === null) return;
+      if (!res.queued) setNotice({ type: "success", text: "Funds transferred." });
       onDone();
       onClose();
     } catch (e2) {

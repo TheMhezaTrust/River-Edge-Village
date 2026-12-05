@@ -1,11 +1,14 @@
 import { prisma } from "@/lib/prisma";
-import { guard, audit } from "@/lib/auth";
+import { guard, guardAny, audit } from "@/lib/auth";
 import { ok, bad, created } from "@/lib/api";
+import { zarFull } from "@/lib/format";
+import { gateFinancialWrite } from "@/lib/finance-approvals";
 import { ledgerReady, postExpense, assertJarHasFunds, assertPeriodOpen } from "@/lib/ledger";
 
 // Reading the expense list stays open to every administrator; logging or removing an
 // expense moves money in the formal books and draws down a budget jar, so it is held
-// behind finance:admin (Main Administrator and Finance Admin only).
+// behind finance:admin (Main Administrator and Finance Admin only). Staff who hold
+// only finance:propose may ask for one — the request is queued, never written.
 export async function GET(req) {
   const { error } = await guard("finance:view");
   if (error) return error;
@@ -19,7 +22,7 @@ export async function GET(req) {
 }
 
 export async function POST(req) {
-  const { user, error } = await guard("finance:admin");
+  const { user, error } = await guardAny(["finance:admin", "finance:propose"]);
   if (error) return error;
   try {
     const b = await req.json();
@@ -32,6 +35,19 @@ export async function POST(req) {
     const accountIds = await ledgerReady();
     const date = b.date ? new Date(b.date) : new Date();
     await assertPeriodOpen(date);
+
+    const gate = await gateFinancialWrite({
+      user,
+      req,
+      target: "EXPENSE",
+      action: "CREATE",
+      summary: `Log the ${zarFull(amount)} expense "${String(b.description).trim()}"`,
+      snapshot: { description: b.description, amount, date, category: b.category || "OTHER", vendor: b.vendor || null, budgetCategoryId },
+      method: "POST",
+      path: "/api/finance/expenses",
+      body: b,
+    });
+    if (gate.response) return gate.response;
 
     const record = await prisma.$transaction(async (tx) => {
       // Draw-down check runs inside the transaction so the balance reflects any
@@ -63,7 +79,7 @@ export async function POST(req) {
 }
 
 export async function DELETE(req) {
-  const { user, error } = await guard("finance:admin");
+  const { user, error } = await guardAny(["finance:admin", "finance:propose"]);
   if (error) return error;
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return bad("id is required");
@@ -76,6 +92,19 @@ export async function DELETE(req) {
     if (e.code === "PERIOD_LOCKED") return bad(e.message, 409);
     throw e;
   }
+
+  const gate = await gateFinancialWrite({
+    user,
+    req,
+    target: "EXPENSE",
+    action: "DELETE",
+    entityId: expense.id,
+    summary: `Delete the ${zarFull(expense.amount)} expense "${expense.description}"`,
+    snapshot: expense,
+    method: "DELETE",
+    path: `/api/finance/expenses?id=${expense.id}`,
+  });
+  if (gate.response) return gate.response;
 
   await prisma.$transaction(async (tx) => {
     // Remove the ledger posting with it, so the expense stops drawing down its jar

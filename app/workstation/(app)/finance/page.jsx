@@ -13,6 +13,8 @@ import BudgetTab from "@/components/ws/finance/BudgetTab";
 import ControlsTab from "@/components/ws/finance/ControlsTab";
 import DistributionsTab from "@/components/ws/finance/DistributionsTab";
 import ReportsTab from "@/components/ws/finance/ReportsTab";
+import ApprovalsTab from "@/components/ws/finance/ApprovalsTab";
+import { ApprovalGateProvider, useFinanceWrite, withConfirmToken, withConfirmBody } from "@/components/ws/finance/ApprovalGate";
 
 const TABS = [
   ["income", "Income"],
@@ -24,6 +26,7 @@ const TABS = [
   ["distributions", "Distributions"],
   ["reports", "Reports"],
   ["controls", "Periods & Audit"],
+  ["approvals", "Approvals"],
 ];
 
 const INCOME_CATEGORIES = ["PLOT_SALE", "FEE", "DONATION", "OTHER"];
@@ -48,6 +51,9 @@ function FinanceInner() {
   const { can } = usePermissions();
   const canFinance = can("finance:manage");
   const canFinanceAdmin = can("finance:admin");
+  // A maker who may only ask for a change still needs the button: without it the
+  // dual-authorisation rule would read as "Finance can no longer do anything".
+  const canPropose = can("finance:propose");
   const canPayroll = can("payroll:manage");
   const tab = TABS.some(([k]) => k === searchParams.get("tab")) ? searchParams.get("tab") : "income";
 
@@ -75,21 +81,25 @@ function FinanceInner() {
         ))}
       </div>
 
-      {tab === "income" && <IncomeTab canManage={canFinance} />}
-      {tab === "expenses" && <ExpensesTab canManage={canFinanceAdmin} />}
-      {tab === "budget" && <BudgetTab />}
-      {tab === "payments" && <PaymentsTab canManage={canFinance} />}
-      {tab === "cashflow" && <CashFlowTab />}
-      {tab === "payroll" && <PayrollTab canManage={canPayroll} />}
-      {tab === "distributions" && <DistributionsTab />}
-      {tab === "reports" && <ReportsTab />}
-      {tab === "controls" && <ControlsTab />}
+      <ApprovalGateProvider>
+        {tab === "income" && <IncomeTab canManage={canFinance} />}
+        {tab === "expenses" && <ExpensesTab canManage={canFinanceAdmin || canPropose} />}
+        {tab === "budget" && <BudgetTab />}
+        {tab === "payments" && <PaymentsTab canManage={canFinance} />}
+        {tab === "cashflow" && <CashFlowTab />}
+        {tab === "payroll" && <PayrollTab canManage={canPayroll} />}
+        {tab === "distributions" && <DistributionsTab />}
+        {tab === "reports" && <ReportsTab />}
+        {tab === "controls" && <ControlsTab />}
+        {tab === "approvals" && <ApprovalsTab />}
+      </ApprovalGateProvider>
     </div>
   );
 }
 
 function IncomeTab({ canManage }) {
   const { data: income, loading, error, reload } = useFetch("/api/finance/income");
+  const { submit: gated } = useFinanceWrite();
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState({ date: today(), description: "", project: "River Edge Rural Village", amount: "", category: "PLOT_SALE", method: "EFT", reference: "" });
   const [saving, setSaving] = useState(false);
@@ -142,7 +152,13 @@ function IncomeTab({ canManage }) {
                     <ConfirmButton
                       className="btn-ghost btn-sm text-red-600"
                       confirmText={`Delete income "${r.description}" (${zarFull(r.amount)})?`}
-                      onConfirm={async () => { await api.del(`/api/finance/income?id=${r.id}`); reload(); }}
+                      onConfirm={async () => {
+                        // Deleting an income row erases money from the books, so it
+                        // goes through the gate: applied for an approver, queued for
+                        // anybody else. Capturing new income stays a direct write.
+                        const res = await gated((token) => api.del(withConfirmToken(`/api/finance/income?id=${r.id}`, token)));
+                        if (res !== null) reload();
+                      }}
                     />
                   )}
                 </td>
@@ -193,6 +209,7 @@ function IncomeTab({ canManage }) {
 function ExpensesTab({ canManage }) {
   const { data: expenses, loading, error, reload } = useFetch("/api/finance/expenses");
   const { data: budgetData } = useFetch("/api/finance/budget-categories");
+  const { submit: gated } = useFinanceWrite();
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState({ date: today(), description: "", category: "SUPPLIES", amount: "", vendor: "", project: "River Edge Rural Village", budgetCategoryId: "" });
   const [saving, setSaving] = useState(false);
@@ -207,7 +224,10 @@ function ExpensesTab({ canManage }) {
     setSaving(true);
     setFormError(null);
     try {
-      await api.post("/api/finance/expenses", { ...form, budgetCategoryId: Number(form.budgetCategoryId) });
+      const body = { ...form, budgetCategoryId: Number(form.budgetCategoryId) };
+      const res = await gated((token) => api.post("/api/finance/expenses", withConfirmBody(body, token)));
+      // null means the password prompt was cancelled: leave the form as it is.
+      if (res === null) return;
       setAddOpen(false);
       setForm({ date: today(), description: "", category: "SUPPLIES", amount: "", vendor: "", project: "River Edge Rural Village", budgetCategoryId: "" });
       reload();
@@ -245,7 +265,10 @@ function ExpensesTab({ canManage }) {
                     <ConfirmButton
                       className="btn-ghost btn-sm text-red-600"
                       confirmText={`Delete expense "${r.description}" (${zarFull(r.amount)})?`}
-                      onConfirm={async () => { await api.del(`/api/finance/expenses?id=${r.id}`); reload(); }}
+                      onConfirm={async () => {
+                        const res = await gated((token) => api.del(withConfirmToken(`/api/finance/expenses?id=${r.id}`, token)));
+                        if (res !== null) reload();
+                      }}
                     />
                   )}
                 </td>

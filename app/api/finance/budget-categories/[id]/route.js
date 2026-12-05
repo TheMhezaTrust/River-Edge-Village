@@ -1,14 +1,15 @@
 import { prisma } from "@/lib/prisma";
-import { guard, audit } from "@/lib/auth";
+import { guardAny, audit } from "@/lib/auth";
 import { ok, bad } from "@/lib/api";
 import { seedLedger, jarBalances } from "@/lib/ledger";
 import { zarFull } from "@/lib/format";
+import { gateFinancialWrite } from "@/lib/finance-approvals";
 
 // Rename / activate / deactivate a single jar, and delete it under the balance
 // safeguard. Percentages are edited in bulk through the /percentages route so the
 // 100% invariant is enforced in one place.
 export async function PUT(req, { params }) {
-  const { user, error } = await guard("finance:admin");
+  const { user, error } = await guardAny(["finance:admin", "finance:propose"]);
   if (error) return error;
   const { id } = await params;
   await seedLedger();
@@ -27,13 +28,28 @@ export async function PUT(req, { params }) {
   if ("isActive" in b) data.isActive = Boolean(b.isActive);
 
   if (Object.keys(data).length === 0) return bad("Nothing to update.");
+
+  const gate = await gateFinancialWrite({
+    user,
+    req,
+    target: "BUDGET_CATEGORY",
+    action: "UPDATE",
+    entityId: category.id,
+    summary: `Change the budget category "${category.name}"`,
+    snapshot: { name: category.name, percentage: category.percentage, isActive: category.isActive },
+    method: "PUT",
+    path: `/api/finance/budget-categories/${category.id}`,
+    body: data,
+  });
+  if (gate.response) return gate.response;
+
   const updated = await prisma.budgetCategory.update({ where: { id: category.id }, data });
   await audit(user, "BUDGET_CATEGORY_UPDATED", "BudgetCategory", category.id, data, category, updated);
   return ok(updated);
 }
 
 export async function DELETE(req, { params }) {
-  const { user, error } = await guard("finance:admin");
+  const { user, error } = await guardAny(["finance:admin", "finance:propose"]);
   if (error) return error;
   const { id } = await params;
   await seedLedger();
@@ -49,6 +65,19 @@ export async function DELETE(req, { params }) {
       `This category still holds ${zarFull(bal.available)}. Transfer the remaining funds to another category before deleting it.`,
     );
   }
+
+  const gate = await gateFinancialWrite({
+    user,
+    req,
+    target: "BUDGET_CATEGORY",
+    action: "DELETE",
+    entityId: category.id,
+    summary: `Delete the budget category "${category.name}"`,
+    snapshot: { name: category.name, percentage: category.percentage, isActive: category.isActive },
+    method: "DELETE",
+    path: `/api/finance/budget-categories/${category.id}`,
+  });
+  if (gate.response) return gate.response;
 
   // Historical allocations and journal lines point at this jar with ON DELETE
   // RESTRICT, so a jar that has ever been used is deactivated rather than erased —

@@ -25,6 +25,11 @@ model User {
   phone                String?
   title                String?
   isActive             Boolean               @default(true)
+  // Designated individually rather than by role: the two people who sign off the
+  // books are not the two people whose role label says "Finance". The Main
+  // Administrator is always an approver regardless of this flag — see
+  // isFinancialApprover() in lib/roles.js — so nobody can lock the Trust out.
+  isFinancialApprover  Boolean               @default(false)
   lastLoginAt          DateTime?
   createdAt            DateTime              @default(now())
   messagesSent         Message[]             @relation("messagesFrom")
@@ -41,6 +46,8 @@ model User {
   supportMessages      SupportMessage[]
   supportAssignments   SupportTicketAssignee[]
   siteReports          SiteReport[]
+  approvalsRequested   PendingFinancialApproval[] @relation("approvalRequester")
+  approvalsDecided     PendingFinancialApproval[] @relation("approvalDecider")
 }
 
 model Member {
@@ -390,6 +397,39 @@ model Distribution {
   createdAt         DateTime @default(now())
 
   @@index([date])
+}
+
+// Maker-checker for the books. A staff member who is not a designated Financial
+// Approver cannot write a change to a payment, a jar, an expense or any other
+// money-moving record; what they can do is lodge it here, and an approver applies
+// or declines it under their own password.
+//
+// `payload` is the whole of what the apply step needs, as a JSON string, because
+// what that is differs per target — a payment correction carries field deltas, a
+// jar transfer carries two ids and an amount. `snapshot` is the record as it stood
+// when the change was requested, and the apply step re-reads the live row and
+// refuses if the two disagree: an approval landing three days late must not
+// silently overwrite whatever somebody else did in the meantime.
+model PendingFinancialApproval {
+  id            Int       @id @default(autoincrement())
+  target        String // PAYMENT | INCOME | BUDGET_CATEGORY | BUDGET_PERCENTAGES | BUDGET_TRANSFER | EXPENSE | ADJUSTMENT | DISTRIBUTION | OPENING_BALANCE
+  action        String // CREATE | UPDATE | DELETE
+  entityId      String? // the record being changed; null for a collection-level change
+  summary       String // one human-readable line for the queue
+  snapshot      String? // JSON of the record as it stood when requested
+  payload       String // JSON of the change to apply
+  reason        String?
+  status        String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  requestedById Int
+  requestedBy   User      @relation("approvalRequester", fields: [requestedById], references: [id], onDelete: Cascade)
+  decidedById   Int?
+  decidedBy     User?     @relation("approvalDecider", fields: [decidedById], references: [id])
+  decidedAt     DateTime?
+  decisionNote  String?
+  createdAt     DateTime  @default(now())
+
+  @@index([status])
+  @@index([target, entityId])
 }
 
 model Employee {

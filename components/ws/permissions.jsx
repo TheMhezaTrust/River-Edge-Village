@@ -1,12 +1,17 @@
 "use client";
 
 import { createContext, useContext, useMemo } from "react";
-import { can as canDo, isOwnerRole } from "@/lib/roles";
+import { effectivePermissions, isOwnerRole } from "@/lib/roles";
 
 const PermissionsContext = createContext({ user: null, can: () => false });
 
 export function PermissionsProvider({ user, children }) {
-  const value = useMemo(() => ({ user, can: (permission) => canDo(user, permission) }), [user]);
+  // effectivePermissions, not the raw role list: a designated Financial Approver is
+  // granted finance:admin and payments:correct on top of their role, and the API
+  // honours that. Gating the UI on the role alone would hide from them the very
+  // buttons the server would let them press.
+  const held = useMemo(() => new Set(effectivePermissions(user)), [user]);
+  const value = useMemo(() => ({ user, can: (permission) => held.has(permission) }), [user, held]);
   return <PermissionsContext.Provider value={value}>{children}</PermissionsContext.Provider>;
 }
 

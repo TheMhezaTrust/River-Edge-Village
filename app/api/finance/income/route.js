@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { guard, audit } from "@/lib/auth";
 import { ok, bad, created } from "@/lib/api";
 import { ensureMemberRecordColumns } from "@/lib/provision";
+import { zarFull } from "@/lib/format";
+import { gateFinancialWrite } from "@/lib/finance-approvals";
 import { ledgerReady, postIncome, splitIntoJars, assertPeriodOpen } from "@/lib/ledger";
 
 export async function GET(req) {
@@ -71,6 +73,22 @@ export async function DELETE(req) {
     if (e.code === "PERIOD_LOCKED") return bad(e.message, 409);
     throw e;
   }
+
+  // A maker cannot destroy an accounting row alone; an approver can, but only after
+  // proving they are the person holding the session.
+  const gate = await gateFinancialWrite({
+    user,
+    req,
+    target: "INCOME",
+    action: "DELETE",
+    entityId: record.id,
+    summary: `Delete the ${zarFull(record.amount)} income entry "${record.description}"`,
+    snapshot: record,
+    method: "DELETE",
+    path: `/api/finance/income?id=${record.id}`,
+  });
+  if (gate.response) return gate.response;
+
   await prisma.$transaction(async (tx) => {
     // The ledger posting and its jar allocations go with it, or the reports would
     // still count income the Trust's books no longer hold. Allocations cascade from

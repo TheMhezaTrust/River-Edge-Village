@@ -139,6 +139,22 @@ Every money movement is posted into a formal double-entry ledger behind the scen
 - **Distributions** (Finance Admin to add): money the Trust pays *out* to a beneficiary, as an income distribution or a capital return, optionally linked to a member and carrying the recipient's ID number. This register is what the annual **IT3(t)** is generated from — pick a South African tax year (1 March to end February) and it summarises per beneficiary, with **Print / Save PDF** and **Export CSV**. The register stays empty until a real payout is recorded, so an empty IT3(t) is the truthful answer. Confirm figures with the Trust's accountant before submitting to SARS.
 - **Reports**: the formal statements built purely from the ledger — **Trial Balance**, **General Ledger**, **Income Statement (P&L)**, **Balance Sheet** and **Cash Flow Statement** — plus an **Accountant Export** (one clean journal-line CSV shaped for Sage/Xero/QuickBooks). Each runs for a chosen period or as-at date and offers **Export CSV** and **Print / Save PDF**. The same screen holds **Opening balances** (Finance Admin): key the Trust's real account balances as at a date; the sheet must balance and posts as one OPENING entry the Balance Sheet is built from. Nothing is estimated — an empty book reports as empty.
 - **Periods & Audit** (Finance Admin): **Close Period** permanently locks a month or year — after that nobody, not even an Administrator, can edit or delete a transaction in it; corrections are made by posting a balanced **Adjustment** into an open period, which points back at the entry it fixes. Closing asks for your password. The audit log is **hash-chained** (each entry carries a hash linking it to the one before), and **Verify chain** re-computes it to confirm nothing has been altered or reordered.
+- **Approvals**: the two-signature queue. See *Two signatures on the Trust's money* below.
+
+### Two signatures on the Trust's money
+
+No one person can change the Trust's money on their own. When you save a change to a **payment** (correcting or deleting one), an **income row** (deleting one), an **expense**, a **budget jar** (renaming, deleting, changing the percentages or transferring between jars), an **adjustment**, a **distribution** or an **opening balance**, one of two things happens:
+
+- **You are a designated Financial Approver.** You are asked for your own password, and the change is written to the books immediately under your name.
+- **You are not.** Nothing is written. The screen says **"Change submitted for approval."** and your request appears under **Finance → Approvals**, where an approver accepts or declines it. You can watch it there: the tab shows everybody the requests they raised and what became of each one.
+
+An approver **cannot accept a request they raised themselves**, even if they were designated afterwards. Both **Approve** and **Decline** ask for the approver's password, and both can carry a note for the record.
+
+What is *not* queued: recording a new payment or a new income row (the office's daily capture), creating an empty jar, payroll, and closing an accounting period — which locks the books rather than moving money and keeps its own password prompt.
+
+If the record moved while your request was waiting, the approval is refused rather than overwriting somebody else's work; raise the change again. If the change itself can no longer be applied — the period closed in the meantime, or the jar ran dry — the request stays in the queue with the reason shown, so it can be fixed and retried rather than lost.
+
+**Who is an approver** is decided per person, not by role. The Main Administrator ticks **Financial Approver** against a name in **Settings → Users**; no other administrator sees that column.
 
 *VAT is deliberately not shown anywhere yet — the columns exist on the ledger but stay hidden until the Trust's VAT registration and vendor number are confirmed, so nothing implies VAT is being charged.*
 
@@ -154,9 +170,13 @@ List, drag-and-drop **Kanban**, and calendar views. Assign tasks, set priorities
 ### Communication
 Internal messages between staff (inbox/sent/drafts) and team announcements — every role can read their own inbox, but composing a message or posting an announcement needs the communication right held by **Administrator** and **Finance & Member Records** — plus copy-ready templates for payment reminders and follow-ups.
 
-The recipient list starts with **- Select All Staff -**, which sends the same message to every other active staff member at once. It is a broadcast, not a group conversation: each person receives it as a message from you alone, and **Reply** on any message writes back to that sender and to nobody else — so an answer to a broadcast reaches only the person who sent it.
+The **Recipient** field is a list of checkboxes, not a single name: tick as many colleagues as the message should reach, and the line above the list counts **"n of m staff selected"**. **- Select All Staff -** at the top ticks everybody in one go — unticking it clears everybody again. At least one name must be ticked before **Send** will do anything.
 
-The **software owner** appears in the recipient list for the designated administrator account only. No other role can send that account a message, and the rule is enforced by the server rather than by the dropdown: an attempt to send one anyway is refused and appears in the Security Center.
+Picking several people is still not a group conversation. One send writes **one private thread per recipient**, so each person receives it as a message from you alone and cannot see that anyone else got the same words. **Reply** on any message pre-fills that one sender and nobody else — so an answer to a message you sent to five people reaches only the person who wrote it back.
+
+The recipient list is checked against your permissions on the server, not just in the browser. If it holds even one account you may not address, the **whole send is refused** — nothing goes out to anybody — and the attempt is recorded in the Security Center. Untick that name and send again.
+
+The **software owner** appears in the recipient list for the designated administrator account only, and is refused for everybody else by that same server-side check.
 
 ### Reports
 Sales by month, inquiry conversion funnel, member payment status and expense breakdown. The summary CSV button is gone along with every other export in the workstation — these are figures to read on screen, not a file to carry away. The Finance → Reports and Finance → Distributions exports stay, because those are period-scoped accounting reports rather than member lists.
@@ -174,6 +194,8 @@ For the designated administrator account and the software owner only — everyon
 
 ### Settings
 Open to every role: the staff directory (read-only unless you are an Administrator), the role permission reference, your own profile and password, and the audit log. **Administrators only** can create, edit, deactivate or reset passwords for staff accounts. The one exception is Operations / Site Manager: the Settings tab is in its sidebar, but it opens on the **Profile tab alone** — own details and password, with no permission list — because the staff directory, role matrix and audit log need `users:view` / `audit:view`, which that role deliberately does not hold, and the APIs behind them answer 403. The Profile tab also holds **Password Recovery Questions** for the designated administrator account: two questions and answers used by the Forgot password? flow. Answers are stored encrypted and are never shown again — write them down, and note that changing them requires your current password plus all four values.
+
+The staff directory carries one column that no Administrator except the **Main Administrator** can see or change: **Financial Approver**. Ticking it designates that person as one of the two signatures the Trust's money needs (see *Two signatures on the Trust's money*), which is why it is not part of ordinary user management — whoever could hand it out could appoint themselves the second pair of eyes. It can only go to an **active** account whose role can read the Trust's financials at all, so Operations / Site Manager cannot be designated. Every grant and revocation is written to the audit log, and a revocation takes effect immediately: the flag is read from the database on each request, never carried inside a signed-in session. The Main Administrator is an approver whatever the column says.
 
 ## Part C: Troubleshooting
 
@@ -195,5 +217,9 @@ Open to every role: the staff directory (read-only unless you are an Administrat
 | Payment not showing in portal | Check your EFT reference format; email proof of payment to themhezatrust@gmail.com |
 | Name or ID number is wrong in the portal and cannot be edited | Use **Request a name or ID correction** on **My Profile** — the Trust office approves it. Keep an eye on the status shown under the form |
 | "You do not have permission" in workstation | Your role can view that module but not change it — ask Bongani Sifiniza (Administrator) |
+| A financial change says "Change submitted for approval." and nothing happened | That is the intended answer, not a failure. You are not a designated Financial Approver, so the change is waiting under **Finance → Approvals** for one to accept it. Track it there — tick **Include decided requests** to see the outcome |
+| Approving a request fails with "has since changed" | Somebody edited the same record after the request was lodged, so applying it would silently overwrite their work. Look at the record as it stands now and raise the change again |
+| Approving a request fails and it is still listed as pending | The change was refused by the books themselves — a closed period, a jar that has run dry — and nothing was written. Read the reason shown, fix the cause, then approve again; the request is not lost |
+| An approver cannot see the Financial Approver column in Settings → Users | Only the Main Administrator sees it. Ask Bongani Sifiniza to tick your account |
 | Signed out of the member portal | Normal after **15 minutes** of inactivity; sign in again. Staff sessions run 12 hours |
 | Document upload fails | Max file size is 10 MB; use PDF/JPG/PNG where possible |

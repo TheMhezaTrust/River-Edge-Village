@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
-import { guard, audit } from "@/lib/auth";
+import { guard, guardAny, audit } from "@/lib/auth";
 import { ok, bad, created } from "@/lib/api";
+import { zarFull } from "@/lib/format";
+import { gateFinancialWrite } from "@/lib/finance-approvals";
 import { ledgerReady, createLedgerTransaction, assertPeriodOpen } from "@/lib/ledger";
 
 // Adjustments are the correction path for a closed period. A locked transaction can
@@ -20,7 +22,7 @@ export async function GET() {
 }
 
 export async function POST(req) {
-  const { user, error } = await guard("finance:admin");
+  const { user, error } = await guardAny(["finance:admin", "finance:propose"]);
   if (error) return error;
   try {
     const b = await req.json();
@@ -49,6 +51,19 @@ export async function POST(req) {
 
     const amount = Math.round(lines.reduce((s, l) => s + l.debit, 0) * 100) / 100;
     const reversesId = b.reversesId ? Number(b.reversesId) : null;
+
+    const gate = await gateFinancialWrite({
+      user,
+      req,
+      target: "ADJUSTMENT",
+      action: "CREATE",
+      summary: `Post the adjustment "${description}" (${zarFull(amount)})`,
+      snapshot: { description, amount, reversesId, lines: rawLines },
+      method: "POST",
+      path: "/api/finance/adjustments",
+      body: b,
+    });
+    if (gate.response) return gate.response;
 
     const txn = await prisma.$transaction((tx) =>
       createLedgerTransaction(tx, {
