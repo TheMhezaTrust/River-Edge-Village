@@ -3,6 +3,8 @@ import { guard, guardAny, audit } from "@/lib/auth";
 import { ok, bad, created } from "@/lib/api";
 import { zarFull } from "@/lib/format";
 import { gateFinancialWrite } from "@/lib/finance-approvals";
+import { ensureMemberRecordColumns } from "@/lib/provision";
+import { isLegalEntity } from "@/lib/entities";
 import { ledgerReady, postExpense, assertJarHasFunds, assertPeriodOpen } from "@/lib/ledger";
 
 // Reading the expense list stays open to every administrator; logging or removing an
@@ -13,10 +15,18 @@ export async function GET(req) {
   const { error } = await guard("finance:view");
   if (error) return error;
   const sp = req.nextUrl.searchParams;
+  // Expense gained the paidBy column, selected by the findMany below, so the DDL that
+  // adds it must have run before the query fires.
+  await ensureMemberRecordColumns();
   const where = {};
   if (sp.get("from")) where.date = { ...where.date, gte: new Date(sp.get("from")) };
   if (sp.get("to")) where.date = { ...where.date, lte: new Date(sp.get("to")) };
   if (sp.get("category")) where.category = sp.get("category");
+  const entity = sp.get("entity");
+  if (entity && entity !== "ALL") {
+    if (!isLegalEntity(entity)) return bad("That legal entity is not recognised.");
+    where.paidBy = entity;
+  }
   const expenses = await prisma.expense.findMany({ where, orderBy: { date: "desc" }, take: 500 });
   return ok(expenses);
 }
@@ -31,7 +41,15 @@ export async function POST(req) {
     if (!Number.isFinite(amount) || amount <= 0) return bad("A positive amount is required");
     const budgetCategoryId = b.budgetCategoryId ? Number(b.budgetCategoryId) : null;
     if (!budgetCategoryId) return bad("Choose the budget category this expense is paid from.");
+    // Which of the Trust's two legal entities paid this expense is required, so the
+    // expense list and the per-entity Cash Flow can both attribute it.
+    const paidBy = b.paidBy;
+    if (!isLegalEntity(paidBy)) return bad("Choose which entity paid this expense.");
 
+    // Expense.paidBy is added by the member-record DDL, so it must exist before the
+    // create below writes it. ledgerReady only provisions the ledger tables; a cold,
+    // direct hit here (an approval replay, say) never runs the GET that would have.
+    await ensureMemberRecordColumns();
     const accountIds = await ledgerReady();
     const date = b.date ? new Date(b.date) : new Date();
     await assertPeriodOpen(date);
@@ -42,7 +60,7 @@ export async function POST(req) {
       target: "EXPENSE",
       action: "CREATE",
       summary: `Log the ${zarFull(amount)} expense "${String(b.description).trim()}"`,
-      snapshot: { description: b.description, amount, date, category: b.category || "OTHER", vendor: b.vendor || null, budgetCategoryId },
+      snapshot: { description: b.description, amount, date, category: b.category || "OTHER", vendor: b.vendor || null, budgetCategoryId, paidBy },
       method: "POST",
       path: "/api/finance/expenses",
       body: b,
@@ -61,6 +79,7 @@ export async function POST(req) {
           amount,
           vendor: b.vendor || null,
           project: b.project || "River Edge Rural Village",
+          paidBy,
         },
       });
       // The expense journal line carries the jar, which is what reduces its
@@ -83,6 +102,9 @@ export async function DELETE(req) {
   if (error) return error;
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return bad("id is required");
+  // The findUnique below selects every Expense column including paidBy, so the DDL
+  // that adds it must have run even on a cold, direct hit on this route.
+  await ensureMemberRecordColumns();
   const expense = await prisma.expense.findUnique({ where: { id: Number(id) } });
   if (!expense) return bad("Expense not found", 404);
 

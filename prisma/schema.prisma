@@ -244,6 +244,10 @@ model Income {
   category    String // PLOT_SALE | FEE | DONATION | OTHER
   method      String?
   reference   String?
+  // Which of the Trust's two legal entities received this money, so the Cash Flow
+  // and the formal statements can be filtered per entity. Null on rows captured
+  // before entity tracking existed.
+  receivedBy  String?
   // Set when the row was created automatically from a member payment, so
   // correcting that payment can correct its income entry too. Null for income
   // Finance captured by hand. SET NULL rather than CASCADE: if a payment row is
@@ -261,6 +265,10 @@ model Expense {
   amount      Float
   vendor      String?
   project     String?
+  // Which of the Trust's two legal entities paid this expense, so the Cash Flow
+  // and the formal statements can be filtered per entity. Null on rows captured
+  // before entity tracking existed.
+  paidBy      String?
 }
 
 // ---------- Formal accounting: chart of accounts and double-entry ledger ----------
@@ -300,6 +308,11 @@ model Transaction {
   // through to the ledger entry it produced. Null for entries made directly here.
   sourceType  String? // INCOME | EXPENSE | DISTRIBUTION | OPENING
   sourceId    Int?
+  // Which of the Trust's two legal entities this entry moved cash for, carried from
+  // the source Income/Expense/Distribution row so the ledger-derived statements can
+  // be filtered per entity. Null for entries with no single entity (opening
+  // balances, jar transfers) and for rows posted before entity tracking existed.
+  entity      String?
   // Present but unused until the Trust's VAT registration is confirmed: a vendor
   // number is not yet on file, so nothing may imply VAT is being charged.
   vatApplicable Boolean @default(false)
@@ -401,6 +414,10 @@ model Distribution {
   amount            Float
   nature            String // INCOME_DISTRIBUTION | CAPITAL_RETURN
   note              String?
+  // Which of the Trust's two legal entities paid this beneficiary, so the register
+  // and the Cash Flow can be filtered per entity. Null on rows recorded before
+  // entity tracking existed.
+  paidBy            String?
   transactionId     Int?     @unique
   createdById       Int?
   createdAt         DateTime @default(now())

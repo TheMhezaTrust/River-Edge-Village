@@ -6,6 +6,7 @@ import { useFetch, LoadingBlock, ErrorBlock, ConfirmButton } from "@/components/
 import { usePermissions, ReadOnlyNote } from "@/components/ws/permissions";
 import { Modal, Field, Alert } from "@/components/ui";
 import { zarFull, dateFmt } from "@/lib/format";
+import { LEGAL_ENTITIES, entityLabel } from "@/lib/entities";
 import { useFinanceWrite, withConfirmToken, withConfirmBody } from "@/components/ws/finance/ApprovalGate";
 
 const NATURES = [
@@ -57,7 +58,7 @@ export default function DistributionsTab() {
         <div className="overflow-x-auto">
           <table className="table-base">
             <thead>
-              <tr><th>Date</th><th>Recipient</th><th>ID Number</th><th>Nature</th><th>Note</th><th className="text-right">Amount</th><th></th></tr>
+              <tr><th>Date</th><th>Recipient</th><th>ID Number</th><th>Nature</th><th>Paid By</th><th>Note</th><th className="text-right">Amount</th><th></th></tr>
             </thead>
             <tbody>
               {distributions.map((d) => (
@@ -66,6 +67,7 @@ export default function DistributionsTab() {
                   <td className="font-medium">{d.recipientName}</td>
                   <td className="text-xs text-gray-600">{d.recipientIdNumber || "-"}</td>
                   <td className="text-xs">{natureLabel(d.nature)}</td>
+                  <td className="text-xs text-gray-600 whitespace-nowrap">{entityLabel(d.paidBy)}</td>
                   <td className="text-xs text-gray-500">{d.note || "-"}</td>
                   <td className="text-right font-semibold whitespace-nowrap">{zarFull(d.amount)}</td>
                   <td>
@@ -89,13 +91,13 @@ export default function DistributionsTab() {
                 </tr>
               ))}
               {distributions.length === 0 && (
-                <tr><td colSpan={7} className="text-center text-gray-500 py-10">No distributions recorded. The Trust has not paid out to any beneficiary yet.</td></tr>
+                <tr><td colSpan={8} className="text-center text-gray-500 py-10">No distributions recorded. The Trust has not paid out to any beneficiary yet.</td></tr>
               )}
             </tbody>
             {distributions.length > 0 && (
               <tfoot>
                 <tr className="border-t-2 border-gray-300 bg-gray-50">
-                  <td colSpan={5} className="font-bold text-gray-700">Total</td>
+                  <td colSpan={6} className="font-bold text-gray-700">Total</td>
                   <td className="text-right font-bold whitespace-nowrap">{zarFull(total)}</td>
                   <td></td>
                 </tr>
@@ -231,7 +233,7 @@ function It3tPanel() {
 function DistributionModal({ open, onClose, onDone }) {
   const { submit: gated } = useFinanceWrite();
   const today = () => new Date().toISOString().slice(0, 10);
-  const blank = () => ({ date: today(), recipientName: "", recipientIdNumber: "", memberId: "", amount: "", nature: "INCOME_DISTRIBUTION", note: "" });
+  const blank = () => ({ date: today(), recipientName: "", recipientIdNumber: "", memberId: "", amount: "", nature: "INCOME_DISTRIBUTION", paidBy: "", note: "" });
   const [form, setForm] = useState(blank());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
@@ -279,6 +281,7 @@ function DistributionModal({ open, onClose, onDone }) {
         memberId: form.memberId || null,
         amount: Number(form.amount),
         nature: form.nature,
+        paidBy: form.paidBy,
         note: form.note || null,
       };
       const res = await gated((token) => api.post("/api/finance/distributions", withConfirmBody(body, token)));
@@ -328,6 +331,12 @@ function DistributionModal({ open, onClose, onDone }) {
         <Field label="Nature">
           <select className="input" value={form.nature} onChange={set("nature")}>
             {NATURES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+          </select>
+        </Field>
+        <Field label="Paid By (entity)" required>
+          <select className="input" required value={form.paidBy} onChange={set("paidBy")}>
+            <option value="">Select the paying entity…</option>
+            {LEGAL_ENTITIES.map((e) => <option key={e} value={e}>{e}</option>)}
           </select>
         </Field>
         <Field label="Note">

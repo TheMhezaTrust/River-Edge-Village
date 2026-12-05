@@ -7,6 +7,7 @@ import { usePermissions, ReadOnlyNote } from "@/components/ws/permissions";
 import { Field, Alert } from "@/components/ui";
 import { useFinanceWrite, withConfirmBody } from "@/components/ws/finance/ApprovalGate";
 import { zarFull, dateFmt } from "@/lib/format";
+import { LEGAL_ENTITIES } from "@/lib/entities";
 
 const REPORTS = [
   ["trialBalance", "Trial Balance"],
@@ -177,6 +178,7 @@ function OpeningBalancesPanel() {
 // ---------------------------------------------------------------------------
 function StatementsPanel() {
   const [report, setReport] = useState("trialBalance");
+  const [entity, setEntity] = useState("ALL");
   const [from, setFrom] = useState(firstOfMonth());
   const [to, setTo] = useState(today());
   const [result, setResult] = useState(null);
@@ -186,13 +188,14 @@ function StatementsPanel() {
   // Cumulative statements ignore `from`; period statements use the range.
   const usesRange = usesRangeFor(report);
 
-  async function generate(r = report, f = from, t = to) {
+  async function generate(r = report, f = from, t = to, en = entity) {
     setBusy(true);
     setErr(null);
     try {
       const qs = new URLSearchParams({ report: r });
       if (usesRangeFor(r)) { if (f) qs.set("from", f); }
       if (t) qs.set("to", t);
+      if (en && en !== "ALL") qs.set("entity", en);
       setResult(await api.get(`/api/finance/reports?${qs.toString()}`));
     } catch (e) {
       setErr(e.message);
@@ -208,7 +211,13 @@ function StatementsPanel() {
   function onReportChange(r) {
     setReport(r);
     setResult(null);
-    generate(r, from, to);
+    generate(r, from, to, entity);
+  }
+
+  function onEntityChange(en) {
+    setEntity(en);
+    setResult(null);
+    generate(report, from, to, en);
   }
 
   function exportCsv() {
@@ -239,6 +248,12 @@ function StatementsPanel() {
               <option value="accountant">Accountant Export (journal CSV)</option>
             </select>
           </Field>
+          <Field label="Entity">
+            <select className="input" value={entity} onChange={(e) => onEntityChange(e.target.value)}>
+              <option value="ALL">All entities</option>
+              {LEGAL_ENTITIES.map((e) => <option key={e} value={e}>{e}</option>)}
+            </select>
+          </Field>
           {usesRange && (
             <Field label="From">
               <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
@@ -260,6 +275,7 @@ function StatementsPanel() {
             <p className="text-sm font-semibold text-gray-700">{result.title}</p>
             <p className="text-xs text-gray-400">
               {usesRangeFor(result.report) && result.from ? `Period ${dateFmt(result.from)} to ${dateFmt(result.to)}` : `As at ${dateFmt(result.to)}`}
+              {result.entity ? ` · ${result.entity}` : ""}
             </p>
           </div>
 

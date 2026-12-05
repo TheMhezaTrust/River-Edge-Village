@@ -9,6 +9,7 @@ import { useFetch, PageHeader, LoadingBlock, ErrorBlock, ConfirmButton, Pager } 
 import { usePermissions, ReadOnlyNote } from "@/components/ws/permissions";
 import { Modal, Field, Alert, StatCard } from "@/components/ui";
 import { zar, zarFull, dateFmt } from "@/lib/format";
+import { LEGAL_ENTITIES, entityLabel } from "@/lib/entities";
 import BudgetTab from "@/components/ws/finance/BudgetTab";
 import ControlsTab from "@/components/ws/finance/ControlsTab";
 import DistributionsTab from "@/components/ws/finance/DistributionsTab";
@@ -101,7 +102,7 @@ function IncomeTab({ canManage }) {
   const { data: income, loading, error, reload } = useFetch("/api/finance/income");
   const { submit: gated } = useFinanceWrite();
   const [addOpen, setAddOpen] = useState(false);
-  const [form, setForm] = useState({ date: today(), description: "", project: "River Edge Rural Village", amount: "", category: "PLOT_SALE", method: "EFT", reference: "" });
+  const [form, setForm] = useState({ date: today(), description: "", project: "River Edge Rural Village", amount: "", category: "PLOT_SALE", method: "EFT", reference: "", receivedBy: "" });
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
 
@@ -115,7 +116,7 @@ function IncomeTab({ canManage }) {
     try {
       await api.post("/api/finance/income", form);
       setAddOpen(false);
-      setForm({ date: today(), description: "", project: "River Edge Rural Village", amount: "", category: "PLOT_SALE", method: "EFT", reference: "" });
+      setForm({ date: today(), description: "", project: "River Edge Rural Village", amount: "", category: "PLOT_SALE", method: "EFT", reference: "", receivedBy: "" });
       reload();
     } catch (err) {
       setFormError(err.message);
@@ -136,7 +137,7 @@ function IncomeTab({ canManage }) {
 
       <div className="card overflow-x-auto">
         <table className="table-base">
-          <thead><tr><th>Date</th><th>Description</th><th>Project</th><th>Category</th><th>Method</th><th>Reference</th><th className="text-right">Amount</th><th></th></tr></thead>
+          <thead><tr><th>Date</th><th>Description</th><th>Project</th><th>Category</th><th>Method</th><th>Reference</th><th>Received By</th><th className="text-right">Amount</th><th></th></tr></thead>
           <tbody>
             {income.map((r) => (
               <tr key={r.id}>
@@ -146,6 +147,7 @@ function IncomeTab({ canManage }) {
                 <td className="text-xs">{catLabel(r.category)}</td>
                 <td className="text-xs">{r.method || "-"}</td>
                 <td className="font-mono text-xs text-gray-500">{r.reference || "-"}</td>
+                <td className="text-xs text-gray-600 whitespace-nowrap">{entityLabel(r.receivedBy)}</td>
                 <td className="text-right font-bold text-forest-700 whitespace-nowrap">{zarFull(r.amount)}</td>
                 <td>
                   {canManage && (
@@ -164,12 +166,12 @@ function IncomeTab({ canManage }) {
                 </td>
               </tr>
             ))}
-            {income.length === 0 && <tr><td colSpan={8} className="text-center text-gray-500 py-10">No income recorded yet.</td></tr>}
+            {income.length === 0 && <tr><td colSpan={9} className="text-center text-gray-500 py-10">No income recorded yet.</td></tr>}
           </tbody>
           {income.length > 0 && (
             <tfoot>
               <tr className="border-t-2 border-gray-300 bg-gray-50">
-                <td colSpan={6} className="font-bold text-gray-700">Total</td>
+                <td colSpan={7} className="font-bold text-gray-700">Total</td>
                 <td className="text-right font-bold text-forest-700 whitespace-nowrap">{zarFull(total)}</td>
                 <td></td>
               </tr>
@@ -196,6 +198,12 @@ function IncomeTab({ canManage }) {
             </select>
           </Field>
           <Field label="Reference"><input className="input" value={form.reference} onChange={set("reference")} /></Field>
+          <Field label="Received By (entity)" required>
+            <select className="input" required value={form.receivedBy} onChange={set("receivedBy")}>
+              <option value="">Select the receiving entity…</option>
+              {LEGAL_ENTITIES.map((e) => <option key={e} value={e}>{e}</option>)}
+            </select>
+          </Field>
           <div className="sm:col-span-2 flex justify-end gap-2">
             <button type="button" className="btn-ghost" onClick={() => setAddOpen(false)}>Cancel</button>
             <button type="submit" className="btn-primary" disabled={saving}>{saving ? "Saving…" : "Add Income"}</button>
@@ -211,7 +219,7 @@ function ExpensesTab({ canManage }) {
   const { data: budgetData } = useFetch("/api/finance/budget-categories");
   const { submit: gated } = useFinanceWrite();
   const [addOpen, setAddOpen] = useState(false);
-  const [form, setForm] = useState({ date: today(), description: "", category: "SUPPLIES", amount: "", vendor: "", project: "River Edge Rural Village", budgetCategoryId: "" });
+  const [form, setForm] = useState({ date: today(), description: "", category: "SUPPLIES", amount: "", vendor: "", project: "River Edge Rural Village", budgetCategoryId: "", paidBy: "" });
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
 
@@ -229,7 +237,7 @@ function ExpensesTab({ canManage }) {
       // null means the password prompt was cancelled: leave the form as it is.
       if (res === null) return;
       setAddOpen(false);
-      setForm({ date: today(), description: "", category: "SUPPLIES", amount: "", vendor: "", project: "River Edge Rural Village", budgetCategoryId: "" });
+      setForm({ date: today(), description: "", category: "SUPPLIES", amount: "", vendor: "", project: "River Edge Rural Village", budgetCategoryId: "", paidBy: "" });
       reload();
     } catch (err) {
       setFormError(err.message);
@@ -250,7 +258,7 @@ function ExpensesTab({ canManage }) {
 
       <div className="card overflow-x-auto">
         <table className="table-base">
-          <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Vendor</th><th>Project</th><th className="text-right">Amount</th><th></th></tr></thead>
+          <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Vendor</th><th>Project</th><th>Paid By</th><th className="text-right">Amount</th><th></th></tr></thead>
           <tbody>
             {expenses.map((r) => (
               <tr key={r.id}>
@@ -259,6 +267,7 @@ function ExpensesTab({ canManage }) {
                 <td className="text-xs">{catLabel(r.category)}</td>
                 <td className="text-xs text-gray-600">{r.vendor || "-"}</td>
                 <td className="text-xs text-gray-500">{r.project}</td>
+                <td className="text-xs text-gray-600 whitespace-nowrap">{entityLabel(r.paidBy)}</td>
                 <td className="text-right font-bold text-red-600 whitespace-nowrap">{zarFull(r.amount)}</td>
                 <td>
                   {canManage && (
@@ -274,12 +283,12 @@ function ExpensesTab({ canManage }) {
                 </td>
               </tr>
             ))}
-            {expenses.length === 0 && <tr><td colSpan={7} className="text-center text-gray-500 py-10">No expenses recorded yet.</td></tr>}
+            {expenses.length === 0 && <tr><td colSpan={8} className="text-center text-gray-500 py-10">No expenses recorded yet.</td></tr>}
           </tbody>
           {expenses.length > 0 && (
             <tfoot>
               <tr className="border-t-2 border-gray-300 bg-gray-50">
-                <td colSpan={5} className="font-bold text-gray-700">Total</td>
+                <td colSpan={6} className="font-bold text-gray-700">Total</td>
                 <td className="text-right font-bold text-red-600 whitespace-nowrap">{zarFull(total)}</td>
                 <td></td>
               </tr>
@@ -306,6 +315,12 @@ function ExpensesTab({ canManage }) {
             </select>
           </Field>
           <Field label="Vendor"><input className="input" value={form.vendor} onChange={set("vendor")} /></Field>
+          <Field label="Paid By (entity)" required>
+            <select className="input" required value={form.paidBy} onChange={set("paidBy")}>
+              <option value="">Select the paying entity…</option>
+              {LEGAL_ENTITIES.map((e) => <option key={e} value={e}>{e}</option>)}
+            </select>
+          </Field>
           <Field label="Project" className="sm:col-span-2"><input className="input" value={form.project} onChange={set("project")} /></Field>
           <div className="sm:col-span-2 flex justify-end gap-2">
             <button type="button" className="btn-ghost" onClick={() => setAddOpen(false)}>Cancel</button>
@@ -428,18 +443,32 @@ function PaymentRow({ row, canManage, expanded, onToggle, onRemind }) {
 }
 
 function CashFlowTab() {
-  const { data, loading, error } = useFetch("/api/finance/cashflow");
+  const [entity, setEntity] = useState("ALL");
+  const url = entity === "ALL" ? "/api/finance/cashflow" : `/api/finance/cashflow?entity=${encodeURIComponent(entity)}`;
+  const { data, loading, error } = useFetch(url);
 
   if (loading && !data) return <LoadingBlock label="Loading cash flow…" />;
   if (error) return <ErrorBlock message={error} />;
 
   const { months, totals } = data;
+  const scope = entity === "ALL" ? "All entities" : entity;
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-gray-500">Showing cash flow for <strong className="text-forest-700">{scope}</strong></p>
+        <label className="flex items-center gap-2 text-sm text-gray-600">
+          Filter by entity
+          <select className="input" value={entity} onChange={(e) => setEntity(e.target.value)}>
+            <option value="ALL">All entities</option>
+            {LEGAL_ENTITIES.map((e) => <option key={e} value={e}>{e}</option>)}
+          </select>
+        </label>
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <StatCard label="Total Income" value={zar(totals.totalIncome)} accent="forest" sub="All time" />
-        <StatCard label="Total Expenses" value={zar(totals.totalExpenses)} accent="red" sub="All time" />
+        <StatCard label="Total Income" value={zar(totals.totalIncome)} accent="forest" sub={scope} />
+        <StatCard label="Total Expenses" value={zar(totals.totalExpenses)} accent="red" sub={scope} />
         <StatCard label="Net Profit" value={zar(totals.profit)} accent={totals.profit >= 0 ? "forest" : "red"} sub="Income − expenses" />
         <StatCard label="Income This Month" value={zar(totals.incomeThisMonth)} accent="trust" sub={months[months.length - 1]?.label} />
         <StatCard label="Expenses This Month" value={zar(totals.expenseThisMonth)} accent="amber" sub={months[months.length - 1]?.label} />

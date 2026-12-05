@@ -3,6 +3,7 @@ import { guard, audit } from "@/lib/auth";
 import { ok, bad, created } from "@/lib/api";
 import { ensureMemberRecordColumns } from "@/lib/provision";
 import { incomeDescription, INCOME_PROJECT } from "@/lib/payment-income";
+import { DEFAULT_INCOME_ENTITY } from "@/lib/entities";
 import { ledgerReady, postIncome, splitIntoJars, assertPeriodOpen } from "@/lib/ledger";
 import { logSensitiveDataChange } from "@/lib/security-events";
 import { clientIp } from "@/lib/rate-limit";
@@ -46,7 +47,7 @@ export async function POST(req, { params }) {
     const accountIds = await ledgerReady();
     const income = await prisma.$transaction(async (tx) => {
       const inc = await tx.income.create({
-        data: { date: payment.date, description: incomeDescription(member.fullName, plot?.number), project: INCOME_PROJECT, amount, category: "PLOT_SALE", method: payment.method, reference: payment.reference, paymentId: payment.id },
+        data: { date: payment.date, description: incomeDescription(member.fullName, plot?.number), project: INCOME_PROJECT, amount, category: "PLOT_SALE", method: payment.method, reference: payment.reference, receivedBy: DEFAULT_INCOME_ENTITY, paymentId: payment.id },
       });
       // Post into the formal ledger and split across the jars at the percentages in
       // force now. The split snapshots those percentages, so a later change never

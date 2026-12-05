@@ -1,22 +1,36 @@
 import { prisma } from "@/lib/prisma";
 import { guard } from "@/lib/auth";
-import { ok } from "@/lib/api";
+import { ok, bad } from "@/lib/api";
 import { ensureMemberRecordColumns } from "@/lib/provision";
+import { isLegalEntity } from "@/lib/entities";
 
-// Cash flow / P&L summary grouped by month for the last 12 months
-export async function GET() {
+// Cash flow / P&L summary grouped by month for the last 12 months. An optional
+// `entity` narrows both sides to one of the Trust's two legal entities: inflow to the
+// income that entity received, outflow to the expenses it paid.
+export async function GET(req) {
   const { error } = await guard("finance:view");
   if (error) return error;
+  const sp = req.nextUrl.searchParams;
+  const entityParam = sp.get("entity");
+  const entity = entityParam && entityParam !== "ALL" ? entityParam : null;
+  if (entity && !isLegalEntity(entity)) return bad("That legal entity is not recognised.");
+
   const since = new Date();
   since.setMonth(since.getMonth() - 11);
   since.setDate(1);
   since.setHours(0, 0, 0, 0);
 
-  // Income gained the payment link column, which this query selects.
+  // Income gained the payment-link and entity columns, which these queries select.
   await ensureMemberRecordColumns();
+  const incomeWhere = { date: { gte: since } };
+  const expenseWhere = { date: { gte: since } };
+  if (entity) {
+    incomeWhere.receivedBy = entity;
+    expenseWhere.paidBy = entity;
+  }
   const [income, expenses] = await Promise.all([
-    prisma.income.findMany({ where: { date: { gte: since } } }),
-    prisma.expense.findMany({ where: { date: { gte: since } } }),
+    prisma.income.findMany({ where: incomeWhere }),
+    prisma.expense.findMany({ where: expenseWhere }),
   ]);
 
   const months = [];
@@ -40,13 +54,14 @@ export async function GET() {
   }
 
   const totals = {
-    incomeAll: await prisma.income.aggregate({ _sum: { amount: true } }),
-    expenseAll: await prisma.expense.aggregate({ _sum: { amount: true } }),
+    incomeAll: await prisma.income.aggregate({ where: entity ? { receivedBy: entity } : {}, _sum: { amount: true } }),
+    expenseAll: await prisma.expense.aggregate({ where: entity ? { paidBy: entity } : {}, _sum: { amount: true } }),
   };
   const totalIncome = totals.incomeAll._sum.amount || 0;
   const totalExpenses = totals.expenseAll._sum.amount || 0;
 
   return ok({
+    entity,
     months: rows,
     totals: {
       totalIncome,
