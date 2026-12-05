@@ -61,9 +61,9 @@ export default function SecurityQuestionsForm() {
       {error && <div className="mb-4"><Alert type="error">{error}</Alert></div>}
       {success && <div className="mb-4"><Alert type="success">Recovery questions saved.</Alert></div>}
 
-      <form onSubmit={submit} className="grid gap-4">
+      <form onSubmit={submit} className="grid gap-4" autoComplete="off">
         <Field label="Your Current Password" required>
-          <input className="input max-w-sm" type="password" required value={form.currentPassword} onChange={set("currentPassword")} autoComplete="current-password" />
+          <input className="input max-w-sm" type="password" required value={form.currentPassword} onChange={set("currentPassword")} autoComplete="off" />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Question 1" required>

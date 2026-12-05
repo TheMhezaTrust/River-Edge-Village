@@ -40,14 +40,14 @@ export default function PasswordConfirmModal({ open, onClose, onConfirmed, title
       <p className="text-sm text-gray-600 mb-4">
         {description || "For your security, re-enter your password to confirm this action."}
       </p>
-      <form onSubmit={submit} className="grid gap-4">
+      <form onSubmit={submit} className="grid gap-4" autoComplete="off">
         <Field label="Password" required>
           <input
             className="input"
             type="password"
             required
             autoFocus
-            autoComplete="current-password"
+            autoComplete="off"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />

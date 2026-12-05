@@ -47,12 +47,13 @@ export default function WorkstationLogin() {
 
           {error && <div className="mb-4"><Alert type="error">{error}</Alert></div>}
 
-          <form onSubmit={onSubmit} className="space-y-4">
+          {/* No credential autofill: "off" is only a hint, and "new-password" on the password is what actually stops a browser filling a saved one. */}
+          <form onSubmit={onSubmit} className="space-y-4" autoComplete="off">
             <Field label="Work Email" required>
-              <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
+              <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
             </Field>
             <Field label="Password" required>
-              <input className="input" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+              <input className="input" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
             </Field>
             <div className="flex justify-end">
               <Link href="/workstation/recover" className="text-xs text-forest-700 hover:underline">Forgot password?</Link>

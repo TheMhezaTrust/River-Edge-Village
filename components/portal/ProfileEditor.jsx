@@ -121,7 +121,7 @@ export default function ProfileEditor({ member }) {
                   required
                   value={form.currentPassword}
                   onChange={set("currentPassword")}
-                  autoComplete="current-password"
+                  autoComplete="off"
                 />
               </Field>
             </div>

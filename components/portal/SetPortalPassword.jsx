@@ -39,7 +39,7 @@ export default function SetPortalPassword({ token, forced = false }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit} className="space-y-4" autoComplete="off">
       {error && <Alert type="error">{error}</Alert>}
 
       {forced && (
@@ -48,7 +48,7 @@ export default function SetPortalPassword({ token, forced = false }) {
             className="input"
             type="password"
             required
-            autoComplete="current-password"
+            autoComplete="off"
             value={form.currentPassword}
             onChange={set("currentPassword")}
           />

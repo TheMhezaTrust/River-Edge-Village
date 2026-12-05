@@ -43,9 +43,9 @@ export default function ChangePortalPassword() {
       {saved && <div className="mt-4"><Alert type="success" onClose={() => setSaved(null)}>{saved}</Alert></div>}
       {error && <div className="mt-4"><Alert type="error">{error}</Alert></div>}
 
-      <form onSubmit={submit} className="mt-4 space-y-4">
+      <form onSubmit={submit} className="mt-4 space-y-4" autoComplete="off">
         <Field label="Current password" required>
-          <input className="input" type="password" required value={form.currentPassword} onChange={set("currentPassword")} autoComplete="current-password" />
+          <input className="input" type="password" required value={form.currentPassword} onChange={set("currentPassword")} autoComplete="off" />
         </Field>
         <Field label="New password" required>
           <input className="input" type="password" required minLength={8} value={form.newPassword} onChange={set("newPassword")} autoComplete="new-password" />

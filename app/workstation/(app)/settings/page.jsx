@@ -175,9 +175,11 @@ function UsersTab({ canManage }) {
       {/* Add user modal */}
       <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add User">
         {formError && <div className="mb-4"><Alert type="error">{formError}</Alert></div>}
-        <form onSubmit={submitAdd} className="grid gap-4">
+        {/* Creating somebody else's account: a browser offering the signed-in
+            administrator's own saved credential here would be worse than useless. */}
+        <form onSubmit={submitAdd} className="grid gap-4" autoComplete="off">
           <Field label="Full Name" required><input className="input" required value={form.name} onChange={set("name")} /></Field>
-          <Field label="Email" required><input className="input" type="email" required value={form.email} onChange={set("email")} /></Field>
+          <Field label="Email" required><input className="input" type="email" required value={form.email} onChange={set("email")} autoComplete="off" /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Role" required>
               <select className="input" required value={form.role} onChange={set("role")}>
@@ -188,7 +190,7 @@ function UsersTab({ canManage }) {
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Phone"><input className="input" value={form.phone} onChange={set("phone")} /></Field>
-            <Field label="Password (min 8 chars)" required><input className="input" type="password" required minLength={8} value={form.password} onChange={set("password")} /></Field>
+            <Field label="Password (min 8 chars)" required><input className="input" type="password" required minLength={8} value={form.password} onChange={set("password")} autoComplete="new-password" /></Field>
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-ghost" onClick={() => setAddOpen(false)}>Cancel</button>
@@ -200,7 +202,7 @@ function UsersTab({ canManage }) {
       {/* Edit user modal */}
       <Modal open={!!editUser} onClose={() => setEditUser(null)} title={`Edit User · ${editUser?.name || ""}`}>
         {formError && <div className="mb-4"><Alert type="error">{formError}</Alert></div>}
-        <form onSubmit={submitEdit} className="grid gap-4">
+        <form onSubmit={submitEdit} className="grid gap-4" autoComplete="off">
           <Field label="Full Name" required><input className="input" required value={editForm.name} onChange={setEdit("name")} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Role" required>
@@ -212,7 +214,7 @@ function UsersTab({ canManage }) {
           </div>
           <Field label="Phone"><input className="input" value={editForm.phone} onChange={setEdit("phone")} /></Field>
           <Field label="Reset Password (leave blank to keep)">
-            <input className="input" type="password" minLength={8} value={editForm.password} onChange={setEdit("password")} placeholder="New password (min 8 chars)" />
+            <input className="input" type="password" minLength={8} value={editForm.password} onChange={setEdit("password")} placeholder="New password (min 8 chars)" autoComplete="new-password" />
           </Field>
           <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
             <input type="checkbox" checked={editForm.isActive} onChange={setEdit("isActive")} /> Account is active
@@ -313,10 +315,10 @@ function ProfileTab({ me, showPermissions = true }) {
         <h3 className="font-semibold text-forest-900 mb-3">Change Password</h3>
         {error && <div className="mb-4"><Alert type="error">{error}</Alert></div>}
         {success && <div className="mb-4"><Alert type="success">Password changed successfully.</Alert></div>}
-        <form onSubmit={submit} className="grid gap-4">
-          <Field label="Current Password" required><input className="input" type="password" required value={form.currentPassword} onChange={set("currentPassword")} /></Field>
-          <Field label="New Password (min 8 chars)" required><input className="input" type="password" required minLength={8} value={form.newPassword} onChange={set("newPassword")} /></Field>
-          <Field label="Confirm New Password" required><input className="input" type="password" required minLength={8} value={form.confirm} onChange={set("confirm")} /></Field>
+        <form onSubmit={submit} className="grid gap-4" autoComplete="off">
+          <Field label="Current Password" required><input className="input" type="password" required value={form.currentPassword} onChange={set("currentPassword")} autoComplete="off" /></Field>
+          <Field label="New Password (min 8 chars)" required><input className="input" type="password" required minLength={8} value={form.newPassword} onChange={set("newPassword")} autoComplete="new-password" /></Field>
+          <Field label="Confirm New Password" required><input className="input" type="password" required minLength={8} value={form.confirm} onChange={set("confirm")} autoComplete="new-password" /></Field>
           <div className="flex justify-end">
             <button type="submit" className="btn-primary" disabled={saving}>{saving ? "Saving…" : "Change Password"}</button>
           </div>

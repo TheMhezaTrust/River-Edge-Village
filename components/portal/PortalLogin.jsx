@@ -38,12 +38,12 @@ export default function PortalLogin() {
 
       {error && <div className="mb-4"><Alert type="error">{error}</Alert></div>}
 
-      <form onSubmit={onSubmit} className="space-y-4">
+      <form onSubmit={onSubmit} className="space-y-4" autoComplete="off">
         <Field label="Email Address" required>
-          <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+          <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
         </Field>
         <Field label="Password" required>
-          <input className="input" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+          <input className="input" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         </Field>
         <div className="flex justify-end text-sm">
           <button type="button" className="text-forest-700 hover:underline cursor-pointer" onClick={() => setResetOpen((s) => !s)}>
@@ -106,7 +106,7 @@ function ForgotPassword({ onClose, defaultEmail }) {
           </button>
         </>
       ) : (
-        <form onSubmit={submit} className="mt-3 space-y-3">
+        <form onSubmit={submit} className="mt-3 space-y-3" autoComplete="off">
           {error && <Alert type="error">{error}</Alert>}
           <p className="text-xs text-forest-800">
             We will email a link to set a new password. The link works once and expires after 30 minutes.
@@ -118,7 +118,7 @@ function ForgotPassword({ onClose, defaultEmail }) {
               required
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              autoComplete="email"
+              autoComplete="off"
             />
           </Field>
           <div className="flex justify-end gap-2">

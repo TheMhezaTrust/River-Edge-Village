@@ -72,7 +72,7 @@ export default function LoginChooser({ initialTab = "member" }) {
 
       {error && <div className="mb-4"><Alert type="error">{error}</Alert></div>}
 
-      <form onSubmit={onSubmit} className="space-y-4">
+      <form onSubmit={onSubmit} className="space-y-4" autoComplete="off">
         <Field label={isStaff ? "Work Email" : "Email Address"} required>
           <input
             className="input"
@@ -80,7 +80,7 @@ export default function LoginChooser({ initialTab = "member" }) {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            autoComplete="username"
+            autoComplete="off"
           />
         </Field>
         <Field label="Password" required>
@@ -90,7 +90,7 @@ export default function LoginChooser({ initialTab = "member" }) {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
+            autoComplete="new-password"
           />
         </Field>
         <button type="submit" className="btn-primary w-full" disabled={loading}>

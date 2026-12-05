@@ -126,10 +126,10 @@ export default function PasswordRecovery() {
               {error && <div className="mb-4"><Alert type="error">{error}</Alert></div>}
               {notice && <div className="mb-4"><Alert type="info">{notice}</Alert></div>}
 
-              <form onSubmit={submit} className="space-y-4">
+              <form onSubmit={submit} className="space-y-4" autoComplete="off">
                 {step === "email" && (
                   <Field label="Work Email" required>
-                    <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoFocus />
+                    <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" autoFocus />
                   </Field>
                 )}
 
