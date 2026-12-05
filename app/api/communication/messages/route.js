@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { guard, forbidden, unauthorized, getCurrentStaffRole } from "@/lib/auth";
-import { BROADCAST_ALL_STAFF, mayAddress, addressableUserWhere } from "@/lib/roles";
+import { addressableUserWhere } from "@/lib/roles";
 import { logUnauthorizedAccess } from "@/lib/security-events";
 import { ok, bad, created } from "@/lib/api";
 
@@ -26,7 +26,12 @@ export async function POST(req) {
   const { user, error } = await guard("communication:manage");
   if (error) return error;
   const b = await req.json();
-  if (!b.subject || b.toId === "" || b.toId == null) return bad("Recipient and subject are required");
+  if (!b.subject || !Array.isArray(b.toIds) || b.toIds.length === 0) return bad("Recipient and subject are required");
+  if (b.toIds.length > 200) return bad("Too many recipients");
+  const coerced = b.toIds.map(Number);
+  if (coerced.some((id) => !Number.isInteger(id))) return bad("Recipient not found");
+  const ids = [...new Set(coerced)].filter((id) => id !== user.id);
+  if (ids.length === 0) return bad("There is no other active staff to send to");
 
   // The caller's role comes from the database, not the token, so the check below
   // keeps working in both directions: a Main Administrator designated after their
@@ -36,42 +41,22 @@ export async function POST(req) {
   if (!role) return unauthorized();
   const caller = { ...user, role };
 
-  // Only two shapes are accepted: one recipient id, or the broadcast sentinel. The
-  // audience of a "Select All" send is resolved here rather than posted by the
-  // browser, because a caller supplying their own list of ids could add the Software
-  // Owner to a broadcast the dropdown never offered them.
-  let toIds;
-  if (String(b.toId) === BROADCAST_ALL_STAFF) {
-    const staff = await prisma.user.findMany({
-      where: { isActive: true, id: { not: user.id }, ...addressableUserWhere(caller) },
-      select: { id: true },
+  // Refusing the whole send rather than trimming it: a dropped id means the caller went around the UI.
+  const targets = await prisma.user.findMany({
+    where: { id: { in: ids }, isActive: true, ...addressableUserWhere(caller) },
+    select: { id: true, role: true },
+  });
+  if (targets.length !== ids.length) {
+    await logUnauthorizedAccess({
+      user: caller,
+      permission: "communication:manage",
+      pathname: "/api/communication/messages",
+      method: "POST",
+      reason: "recipient list holds an account the sender may not address",
     });
-    toIds = staff.map((s) => s.id);
-    if (toIds.length === 0) return bad("There is no other active staff to send to");
-  } else {
-    const toId = Number(b.toId);
-    if (!Number.isInteger(toId)) return bad("Recipient not found");
-    const target = await prisma.user.findFirst({
-      where: { id: toId, isActive: true },
-      select: { id: true, role: true },
-    });
-    if (!target) return bad("Recipient not found");
-    if (!mayAddress(caller, target.role)) {
-      // A 403 rather than a 404: the caller is signed-in staff and the account
-      // exists, so pretending otherwise would send them hunting a bug that is not
-      // there. Logged because the recipient list already excludes this target — the
-      // only way to arrive here is to go around the UI.
-      await logUnauthorizedAccess({
-        user: caller,
-        permission: "communication:manage",
-        pathname: "/api/communication/messages",
-        method: "POST",
-        reason: "recipient is the Software Owner",
-      });
-      return forbidden();
-    }
-    toIds = [target.id];
+    return forbidden();
   }
+  const toIds = targets.map((t) => t.id);
 
   // One row per recipient rather than one row holding a list of them. The table has a
   // single fromId/toId pair, so a broadcast stored as one row would have nowhere to

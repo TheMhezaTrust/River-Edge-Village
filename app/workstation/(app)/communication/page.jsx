@@ -6,10 +6,10 @@ import { api } from "@/lib/api-client";
 import { useFetch, PageHeader, LoadingBlock, ErrorBlock, ConfirmButton } from "@/components/ws/common";
 import { Modal, Field, StatusPill, Alert } from "@/components/ui";
 import { dateTimeFmt } from "@/lib/format";
-import { can, BROADCAST_ALL_STAFF } from "@/lib/roles";
+import { can } from "@/lib/roles";
 
 const BOXES = ["inbox", "sent", "drafts"];
-const EMPTY_MSG = { toId: "", subject: "", body: "" };
+const EMPTY_MSG = { toIds: [], subject: "", body: "" };
 const EMPTY_ANN = { title: "", body: "", category: "" };
 
 const TEMPLATES = [
@@ -63,7 +63,13 @@ function CommunicationInner() {
   const setAnn = (k) => (e) => setAnnForm((f) => ({ ...f, [k]: e.target.value }));
   const canAnnounce = can(me, "announcements:manage");
   const canWrite = can(me, "communication:manage");
-  const broadcast = msgForm.toId === BROADCAST_ALL_STAFF;
+
+  const staffList = useMemo(() => (recipients || []).filter((u) => u.id !== me?.id), [recipients, me]);
+  const allSelected = staffList.length > 0 && msgForm.toIds.length === staffList.length;
+
+  function toggleTo(id) {
+    setMsgForm((f) => ({ ...f, toIds: f.toIds.includes(id) ? f.toIds.filter((x) => x !== id) : [...f.toIds, id] }));
+  }
 
   const unreadCount = useMemo(() => (box === "inbox" ? (messages || []).filter((m) => !m.isRead).length : 0), [messages, box]);
 
@@ -80,7 +86,7 @@ function CommunicationInner() {
 
   function openReply(m) {
     setMsgForm({
-      toId: String(m.fromId),
+      toIds: [m.fromId],
       subject: /^re:/i.test(m.subject || "") ? m.subject : `Re: ${m.subject || ""}`.trim(),
       body: "",
     });
@@ -110,9 +116,7 @@ function CommunicationInner() {
     setSaving(true);
     setFormError(null);
     try {
-      // toId goes as chosen: the broadcast sentinel is a word, not a number, and the
-      // route is the only place that decides who it stands for.
-      const res = await api.post("/api/communication/messages", { toId: msgForm.toId, subject: msgForm.subject, body: msgForm.body });
+      const res = await api.post("/api/communication/messages", { toIds: msgForm.toIds, subject: msgForm.subject, body: msgForm.body });
       setComposeOpen(false);
       setMsgForm(EMPTY_MSG);
       setSelected(null);
@@ -307,17 +311,25 @@ function CommunicationInner() {
         {formError && <div className="mb-4"><Alert type="error">{formError}</Alert></div>}
         <form onSubmit={submitMessage} className="grid gap-4">
           <Field label="Recipient" required>
-            <select className="input cursor-pointer" required value={msgForm.toId} onChange={setMsg("toId")}>
-              {/* First in the list, but not the default: the empty-valued option below
-                  is what an unchosen form settles on, so opening the modal cannot look
-                  like a broadcast is already selected. */}
-              <option value={BROADCAST_ALL_STAFF}>- Select All Staff -</option>
-              <option value="">- Select recipient -</option>
-              {(recipients || []).map((u) => (
-                <option key={u.id} value={u.id}>{u.name}{u.title ? ` · ${u.title}` : ""}</option>
+            <p className="mb-1 text-xs text-gray-500">{msgForm.toIds.length} of {staffList.length} staff selected</p>
+            <div className="rounded-lg border border-gray-200 max-h-56 overflow-y-auto">
+              <label className="flex items-center gap-2 px-3 py-2 border-b border-gray-200 bg-gray-50 text-sm font-semibold text-forest-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  aria-label="Select all staff"
+                  checked={allSelected}
+                  onChange={(e) => setMsgForm((f) => ({ ...f, toIds: e.target.checked ? staffList.map((u) => u.id) : [] }))}
+                />
+                - Select All Staff -
+              </label>
+              {staffList.map((u) => (
+                <label key={u.id} className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-gray-50 cursor-pointer">
+                  <input type="checkbox" aria-label={`Select ${u.name}`} checked={msgForm.toIds.includes(u.id)} onChange={() => toggleTo(u.id)} />
+                  {u.name}{u.title ? ` · ${u.title}` : ""}
+                </label>
               ))}
-            </select>
-            {broadcast && (
+            </div>
+            {allSelected && (
               <p className="mt-1 text-xs text-gray-500">
                 Goes to every active staff member except you. Each of them receives it as a
                 message from you alone, and any reply comes back to you privately.
@@ -328,7 +340,7 @@ function CommunicationInner() {
           <Field label="Body"><textarea className="input" rows={5} value={msgForm.body} onChange={setMsg("body")} /></Field>
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-ghost cursor-pointer" onClick={() => setComposeOpen(false)}>Cancel</button>
-            <button type="submit" className="btn-primary cursor-pointer" disabled={saving}>{saving ? "Sending…" : "Send"}</button>
+            <button type="submit" className="btn-primary cursor-pointer" disabled={saving || msgForm.toIds.length === 0}>{saving ? "Sending…" : "Send"}</button>
           </div>
         </form>
       </Modal>
