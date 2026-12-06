@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { guard, audit } from "@/lib/auth";
 import { ok, bad, created } from "@/lib/api";
-import { ensureMemberRecordColumns } from "@/lib/provision";
+import { ensureMemberRecordColumns, ensureInquirySla } from "@/lib/provision";
 
 // Convert an inquiry into a member
 export async function POST(req, { params }) {
@@ -10,6 +10,9 @@ export async function POST(req, { params }) {
   const { id } = await params;
   try {
     const b = await req.json().catch(() => ({}));
+    // The findUnique below selects every Inquiry column, including the SLA columns,
+    // so their DDL must have run even on a cold, direct hit on this route.
+    await ensureInquirySla();
     const inquiry = await prisma.inquiry.findUnique({ where: { id: Number(id) }, include: { plot: true } });
     if (!inquiry) return bad("Inquiry not found", 404);
 

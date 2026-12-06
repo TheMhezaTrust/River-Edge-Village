@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/inquiry-sla",
+      "schedule": "0 6 * * *"
+    }
+  ]
+}

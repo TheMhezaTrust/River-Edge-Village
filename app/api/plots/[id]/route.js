@@ -1,13 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { guard, audit } from "@/lib/auth";
 import { ok, bad } from "@/lib/api";
-import { ensurePlotCertificateColumn, ensureMemberRecordColumns } from "@/lib/provision";
+import { ensurePlotCertificateColumn, ensureMemberRecordColumns, ensureInquirySla } from "@/lib/provision";
 
 export async function GET(req, { params }) {
   const { error } = await guard("plots:view");
   if (error) return error;
   const { id } = await params;
-  await Promise.all([ensurePlotCertificateColumn(), ensureMemberRecordColumns()]);
+  // This read includes the full Inquiry rows, which now carry the SLA columns.
+  await Promise.all([ensurePlotCertificateColumn(), ensureMemberRecordColumns(), ensureInquirySla()]);
   const plot = await prisma.plot.findUnique({
     where: { id: Number(id) },
     include: { project: true, member: true, payments: { orderBy: { date: "desc" } }, inquiries: true },

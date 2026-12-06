@@ -195,3 +195,8 @@ body {
 .pill-answered { background: #d8f3dc; color: #1b4332; }
 .pill-unlocked { background: #d8f3dc; color: #1b4332; }
 .pill-locked { background: #f3f4f6; color: #4b5563; }
+
+/* Response-SLA badges: green once the office has acknowledged the lead
+   (Mark as Contacted or a delivered in-app reply), red while it is still waiting. */
+.pill-replied { background: #d8f3dc; color: #1b4332; }
+.pill-awaiting_reply { background: #fee2e2; color: #b91c1c; }

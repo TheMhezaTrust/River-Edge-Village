@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { guard, audit } from "@/lib/auth";
 import { bad, created } from "@/lib/api";
 import { emailConfigured, sendMail, EMAIL_RE } from "@/lib/email";
-import { ensureInquiryReplyTable } from "@/lib/provision";
+import { ensureInquiryReplyTable, ensureInquirySla } from "@/lib/provision";
 
 const MAX_BODY = 5000;
 
@@ -28,7 +28,7 @@ export async function POST(req, { params }) {
   if (!EMAIL_RE.test(to)) return bad("This inquiry has no valid email address to reply to");
 
   const subject = String(b.subject || "").trim().slice(0, 200) || "Re: your inquiry to The Mheza Trust";
-  await ensureInquiryReplyTable();
+  await Promise.all([ensureInquiryReplyTable(), ensureInquirySla()]);
 
   // The send is attempted before anything is written, so the history only ever
   // claims an email went out when the provider accepted it. A failure is still

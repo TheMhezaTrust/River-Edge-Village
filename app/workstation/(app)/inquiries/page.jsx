@@ -20,6 +20,80 @@ const EMPTY_CONVERT = { fullName: "", idNumber: "", phone: "", purchasePrice: ""
 const DEFAULT_SUBJECT = "Re: your inquiry to The Mheza Trust";
 const HISTORY_ERROR = "Communication history could not be loaded.";
 
+// Green once the office has acknowledged the lead (Mark as Contacted, or a reply
+// that actually delivered in-app); red while the prospect is still waiting. Driven
+// by the `replied` flag the API computes, so the badge and the escalation cron can
+// never disagree about the same inquiry.
+function SlaBadge({ replied }) {
+  return replied
+    ? <span className="pill pill-replied">Replied</span>
+    : <span className="pill pill-awaiting_reply">Awaiting Reply</span>;
+}
+
+// The current assignment as a list of user ids. The join table (assignees) is the
+// source of truth; the legacy single assignedTo column is the fallback for a row
+// that predates the multi-assignee backfill.
+function assignedIdsOf(inquiry) {
+  if (inquiry.assignees?.length) return inquiry.assignees.map((a) => a.id);
+  return inquiry.assignedTo ? [inquiry.assignedTo] : [];
+}
+
+function assignedNamesOf(inquiry) {
+  if (inquiry.assignees?.length) return inquiry.assignees.map((a) => a.name).join(", ");
+  return inquiry.assignee?.name || "";
+}
+
+// Multi-assignee checkboxes. A lead can be handed to several people at once (e.g.
+// both Lihle and Sydney for a site viewing) so whoever is free first picks it up.
+// Selection is kept in local state and committed as the full id list on each tick,
+// so rapid clicks never race a still-reloading props value. Read-only viewers just
+// see the assigned names.
+function AssigneeCell({ inquiry, users, canManage, onCommit }) {
+  const [open, setOpen] = useState(false);
+  const [sel, setSel] = useState(() => assignedIdsOf(inquiry));
+  const serverKey = assignedIdsOf(inquiry).join(",");
+  useEffect(() => {
+    setSel(serverKey ? serverKey.split(",").map(Number) : []);
+  }, [serverKey]);
+
+  const names = assignedNamesOf(inquiry);
+  if (!canManage || !users) {
+    return <span className="text-xs text-gray-500">{names || "Unassigned"}</span>;
+  }
+  const active = users.filter((u) => u.isActive !== false);
+  const toggle = (id) => {
+    const next = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
+    setSel(next);
+    onCommit(inquiry.id, { assigneeIds: next });
+  };
+  return (
+    <div>
+      <button
+        type="button"
+        className="btn-ghost btn-sm text-xs whitespace-nowrap"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label={`Assignees for ${inquiry.name}`}
+      >
+        {sel.length ? `${sel.length} assigned` : "Assign"} {open ? "▴" : "▾"}
+      </button>
+      {names && !open && <div className="text-[11px] text-gray-500 max-w-[160px] truncate">{names}</div>}
+      {open && (
+        <div className="mt-1 rounded-lg border border-gray-200 bg-white p-2 space-y-1 min-w-[170px]">
+          {active.length === 0 && <p className="text-xs text-gray-500">No active staff.</p>}
+          {active.map((u) => (
+            <label key={u.id} className="flex items-center gap-2 text-xs cursor-pointer">
+              <input type="checkbox" checked={sel.includes(u.id)} onChange={() => toggle(u.id)} />
+              <span>{u.name}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+
 export default function InquiriesPage() {
   return (
     <Suspense fallback={<LoadingBlock label="Loading inquiries…" />}>
@@ -176,6 +250,24 @@ function InquiriesInner() {
     }
   }
 
+  // Manual SLA acknowledgement. Staff often reply from a personal Gmail or over
+  // WhatsApp, which leaves no trace here, so this button is how they tell the system
+  // the prospect was reached: it stamps the time, flips the badge to green and stops
+  // the 3-day escalation cron alerting on this lead. Available to both write tiers.
+  async function markContacted() {
+    setSaving(true);
+    setReplyError(null);
+    try {
+      await api.put(`/api/inquiries/${current.id}`, { markContacted: true });
+      await Promise.all([loadDetail(current.id), reload()]);
+      setReplyNotice("Marked as contacted — Response SLA is now Replied.");
+    } catch (err) {
+      setReplyError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function submit(e) {
     e.preventDefault();
     setSaving(true);
@@ -252,7 +344,7 @@ function InquiriesInner() {
         <table className="table-base">
           <thead>
             <tr>
-              <th>Name</th><th>Contact</th><th>Plot</th><th>Source</th><th>Status</th><th>Assignee</th><th>Received</th><th></th>
+              <th>Name</th><th>Contact</th><th>Plot</th><th>Source</th><th>Status</th><th>Response SLA</th><th>Assignee</th><th>Received</th><th></th>
             </tr>
           </thead>
           <tbody>
@@ -275,20 +367,9 @@ function InquiriesInner() {
                   ) : null}
                   <div className={canSetStatus(i) ? "mt-1" : ""}><StatusPill status={i.status} /></div>
                 </td>
+                <td><SlaBadge replied={i.replied} /></td>
                 <td>
-                  {canManage && users ? (
-                    <select
-                      className="input btn-sm py-0.5 text-xs"
-                      value={i.assignedTo || ""}
-                      onChange={(e) => putInquiry(i.id, { assignedTo: e.target.value })}
-                      aria-label={`Assignee for ${i.name}`}
-                    >
-                      <option value="">Unassigned</option>
-                      {users.filter((u) => u.isActive !== false).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                    </select>
-                  ) : (
-                    <span className="text-xs text-gray-500">{i.assignee?.name || "Unassigned"}</span>
-                  )}
+                  <AssigneeCell inquiry={i} users={users} canManage={canManage} onCommit={putInquiry} />
                 </td>
                 <td className="text-xs whitespace-nowrap">{dateFmt(i.createdAt)}</td>
                 <td className="whitespace-nowrap">
@@ -308,7 +389,7 @@ function InquiriesInner() {
               </tr>
             ))}
             {filtered.length === 0 && (
-              <tr><td colSpan={8} className="text-center text-gray-500 py-10">No inquiries match your filters.</td></tr>
+              <tr><td colSpan={9} className="text-center text-gray-500 py-10">No inquiries match your filters.</td></tr>
             )}
           </tbody>
         </table>
@@ -369,8 +450,9 @@ function InquiriesInner() {
             {replyNotice && <Alert type="success" onClose={() => setReplyNotice(null)}>{replyNotice}</Alert>}
             {replyError && <Alert type="error" onClose={() => setReplyError(null)}>{replyError}</Alert>}
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <StatusPill status={current.status} />
+              <SlaBadge replied={current.replied} />
               <span className="text-xs text-gray-500">Received {dateTimeFmt(current.createdAt)}</span>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 text-sm">
@@ -378,7 +460,7 @@ function InquiriesInner() {
               <p><span className="font-semibold text-gray-700">Phone:</span> {current.phone || "-"}</p>
               <p><span className="font-semibold text-gray-700">Plot:</span> {current.plot ? `Plot ${current.plot.number}` : "-"}</p>
               <p><span className="font-semibold text-gray-700">Source:</span> {current.source}</p>
-              <p><span className="font-semibold text-gray-700">Assignee:</span> {current.assignee?.name || "Unassigned"}</p>
+              <p><span className="font-semibold text-gray-700">Assignee{current.assignees?.length > 1 ? "s" : ""}:</span> {assignedNamesOf(current) || "Unassigned"}</p>
               <p><span className="font-semibold text-gray-700">Follow-up:</span> {dateFmt(current.followUpDate)}</p>
             </div>
             {current.message && (
@@ -478,17 +560,25 @@ function InquiriesInner() {
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              {canManage ? (
-                current.email ? (
-                  <button className="btn-primary btn-sm" onClick={() => (replyOpen ? setReplyOpen(false) : openReply())}>
-                    {replyOpen ? "Hide reply box" : "Reply to Customer"}
+              <div className="flex flex-wrap items-center gap-2">
+                {canManage && (
+                  current.email ? (
+                    <button className="btn-primary btn-sm" onClick={() => (replyOpen ? setReplyOpen(false) : openReply())}>
+                      {replyOpen ? "Hide reply box" : "Reply to Customer"}
+                    </button>
+                  ) : (
+                    <span className="text-xs text-gray-500">This inquiry has no email address, so a reply cannot be sent.</span>
+                  )
+                )}
+                {canProgress && !current.replied && (
+                  <button className="btn-outline btn-sm" onClick={markContacted} disabled={saving}>
+                    {saving ? "Saving…" : "Mark as Contacted"}
                   </button>
-                ) : (
-                  <span className="text-xs text-gray-500">This inquiry has no email address, so a reply cannot be sent.</span>
-                )
-              ) : (
-                <span />
-              )}
+                )}
+                {current.replied && current.markedContactedAt && (
+                  <span className="text-xs text-gray-500">Contacted {dateTimeFmt(current.markedContactedAt)}</span>
+                )}
+              </div>
               <button className="btn-outline" onClick={closeView}>Close</button>
             </div>
           </div>

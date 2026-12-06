@@ -37,6 +37,7 @@ model User {
   auditLogs            AuditLog[]
   notifications        Notification[]
   inquiries            Inquiry[]
+  inquiryAssignments   InquiryAssignee[]
   inquiryReplies       InquiryReply[]
   documents            Document[]
   memberDocuments      MemberDocument[]
@@ -190,12 +191,42 @@ model Inquiry {
   message      String?
   source       String         @default("WEBSITE") // WEBSITE | PHONE | EMAIL | WALK_IN
   status       String         @default("NEW") // NEW | CONTACTED | CONVERTED | CLOSED
+  // Legacy single-assignee column. Kept (never dropped) so the schema stays a
+  // superset of what older rows hold, but the source of truth for who is working a
+  // lead is now the assignees join table below. On write it mirrors the first
+  // assignee so anything still reading it is not left stale.
   assignedTo   Int?
   assignee     User?          @relation(fields: [assignedTo], references: [id])
+  assignees    InquiryAssignee[]
   followUpDate String?
   notes        String?
+  // Response-SLA tracking. markedContactedAt is the manual "Mark as Contacted"
+  // acknowledgement — the office often replies from a personal Gmail or WhatsApp,
+  // which leaves no InquiryReply row, so this timestamp is what turns the badge
+  // green when no in-app email was sent. slaAlertSent stops the daily escalation
+  // cron alerting on the same neglected inquiry more than once.
+  markedContactedAt DateTime?
+  slaAlertSent      Boolean   @default(false)
   createdAt    DateTime       @default(now())
   replies      InquiryReply[]
+
+  @@index([createdAt])
+}
+
+// An inquiry can be worked by more than one person — a site viewing, say, is
+// offered to two consultants and whichever is free first takes it. Modelled as its
+// own table (the SupportTicketAssignee pattern) rather than a JSON array so the
+// escalation cron can join to User and message every assignee by role.
+model InquiryAssignee {
+  id        Int      @id @default(autoincrement())
+  inquiryId Int
+  inquiry   Inquiry  @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([inquiryId, userId])
+  @@index([userId])
 }
 
 // Customer-facing replies sent from an inquiry's detail screen. This is the

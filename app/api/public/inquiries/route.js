@@ -3,6 +3,7 @@ import { ok, bad, created } from "@/lib/api";
 import { TRUST } from "@/lib/contact";
 import { sendMail } from "@/lib/email";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
+import { ensureInquirySla } from "@/lib/provision";
 
 const KIND_LABELS = {
   CONTACT: "contact form message",
@@ -51,6 +52,10 @@ export async function POST(req) {
     const kind = b.kind || "INTEREST";
     if (!b.name) return bad("Your full name is required");
     if (!b.email && !b.phone) return bad("An email address or phone number is required");
+
+    // The create below returns the full Inquiry row, which now includes the SLA
+    // columns, so they must exist before this cold-start route writes.
+    await ensureInquirySla();
 
     let plotId = null;
     let plotLabel = null;
