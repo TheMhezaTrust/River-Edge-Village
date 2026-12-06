@@ -23,14 +23,18 @@ export async function GET(req) {
       // A filtered probe on the replies relation: one SENT row is enough to know the
       // customer was reached in-app, so `take: 1` avoids loading the whole history.
       replies: { where: { status: "SENT" }, select: { id: true }, take: 1 },
+      // The newest communication-log entry, so the inquiry card can show the latest
+      // note without fetching the full history.
+      logs: { orderBy: { createdAt: "desc" }, take: 1, select: { notes: true, followUpRequired: true, nextFollowUpDate: true, authorName: true, createdAt: true } },
     },
     orderBy: { createdAt: "desc" },
   });
   return ok(inquiries.map((i) => {
-    const { assignees, replies, ...rest } = i;
+    const { assignees, replies, logs, ...rest } = i;
     return {
       ...rest,
       assignees: assignees.map((a) => a.user),
+      latestLog: logs[0] || null,
       replied: isReplied({ markedContactedAt: rest.markedContactedAt, hasSentReply: replies.length > 0 }),
     };
   }));

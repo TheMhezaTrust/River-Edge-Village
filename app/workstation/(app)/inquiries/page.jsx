@@ -19,6 +19,17 @@ const EMPTY = { name: "", email: "", phone: "", message: "", source: "PHONE", pl
 const EMPTY_CONVERT = { fullName: "", idNumber: "", phone: "", purchasePrice: "", paymentPlan: "", status: "RESERVED" };
 const DEFAULT_SUBJECT = "Re: your inquiry to The Mheza Trust";
 const HISTORY_ERROR = "Communication history could not be loaded.";
+const EMPTY_CONTACT = { notes: "", followUpRequired: false, nextFollowUpDate: "" };
+
+// A follow-up is "due" once its date is today or earlier. nextFollowUpDate is
+// mirrored from the newest communication-log entry, so logging a fresh contact (which
+// pushes the date out or clears it) automatically drops the lead off the Due list.
+function isFollowUpDue(inquiry) {
+  if (!inquiry?.nextFollowUpDate) return false;
+  const endOfToday = new Date();
+  endOfToday.setHours(23, 59, 59, 999);
+  return new Date(inquiry.nextFollowUpDate) <= endOfToday;
+}
 
 // Green once the office has acknowledged the lead (Mark as Contacted, or a reply
 // that actually delivered in-app); red while the prospect is still waiting. Driven
@@ -137,6 +148,17 @@ function InquiriesInner() {
   const [replyNotice, setReplyNotice] = useState(null);
   const [replyError, setReplyError] = useState(null);
 
+  // Communication-log modal: replaces the old one-click Mark as Contacted. The
+  // button now opens this so the office records what was actually said and whether a
+  // follow-up is owed, rather than silently flipping a flag.
+  const [contactFor, setContactFor] = useState(null);
+  const [contactForm, setContactForm] = useState(EMPTY_CONTACT);
+  const [contactError, setContactError] = useState(null);
+  const [savingContact, setSavingContact] = useState(false);
+  // "Follow-ups Due" sub-tab: narrows the list to leads whose next follow-up date has
+  // arrived and no new contact has been logged since.
+  const [followUpsOnly, setFollowUpsOnly] = useState(false);
+
   useEffect(() => {
     if (!canManage) return;
     api.get("/api/admin/users").then(setUsers).catch(() => setUsers(null));
@@ -152,9 +174,12 @@ function InquiriesInner() {
       const s = q.trim().toLowerCase();
       list = list.filter((i) => [i.name, i.email, i.phone, i.plot?.number, i.message].some((v) => (v || "").toLowerCase().includes(s)));
     }
-    if (statusFilter !== "ALL") list = list.filter((i) => i.status === statusFilter);
+    if (followUpsOnly) list = list.filter(isFollowUpDue);
+    else if (statusFilter !== "ALL") list = list.filter((i) => i.status === statusFilter);
     return list;
-  }, [inquiries, q, statusFilter]);
+  }, [inquiries, q, statusFilter, followUpsOnly]);
+
+  const dueCount = useMemo(() => (inquiries || []).filter(isFollowUpDue).length, [inquiries]);
 
   const counts = useMemo(() => {
     const c = Object.fromEntries(STATUSES.map((s) => [s, 0]));
@@ -250,21 +275,34 @@ function InquiriesInner() {
     }
   }
 
-  // Manual SLA acknowledgement. Staff often reply from a personal Gmail or over
-  // WhatsApp, which leaves no trace here, so this button is how they tell the system
-  // the prospect was reached: it stamps the time, flips the badge to green and stops
-  // the 3-day escalation cron alerting on this lead. Available to both write tiers.
-  async function markContacted() {
-    setSaving(true);
-    setReplyError(null);
+  // Open the communication-log modal for an inquiry. Staff often reply from a
+  // personal Gmail or over WhatsApp, which leaves no trace here, so logging a contact
+  // is how they tell the system the prospect was reached: it appends a permanent note,
+  // flips the SLA badge green and schedules (or clears) the next follow-up.
+  function openContact(i) {
+    setContactForm(EMPTY_CONTACT);
+    setContactError(null);
+    setContactFor(i);
+  }
+
+  async function submitContact(e) {
+    e.preventDefault();
+    setSavingContact(true);
+    setContactError(null);
+    const id = contactFor.id;
     try {
-      await api.put(`/api/inquiries/${current.id}`, { markContacted: true });
-      await Promise.all([loadDetail(current.id), reload()]);
-      setReplyNotice("Marked as contacted — Response SLA is now Replied.");
+      await api.post(`/api/inquiries/${id}/log`, {
+        notes: contactForm.notes,
+        followUpRequired: contactForm.followUpRequired,
+        nextFollowUpDate: contactForm.followUpRequired ? contactForm.nextFollowUpDate : null,
+      });
+      setContactFor(null);
+      await Promise.all([loadDetail(id), reload()]);
+      setReplyNotice("Contact logged — Response SLA is now Replied.");
     } catch (err) {
-      setReplyError(err.message);
+      setContactError(err.message);
     } finally {
-      setSaving(false);
+      setSavingContact(false);
     }
   }
 
@@ -330,12 +368,19 @@ function InquiriesInner() {
           {["ALL", ...STATUSES].map((s) => (
             <button
               key={s}
-              className={`btn-sm rounded-full px-3 border ${statusFilter === s ? "btn-primary" : "btn-outline"}`}
-              onClick={() => setStatusFilter(s)}
+              className={`btn-sm rounded-full px-3 border ${!followUpsOnly && statusFilter === s ? "btn-primary" : "btn-outline"}`}
+              onClick={() => { setStatusFilter(s); setFollowUpsOnly(false); }}
             >
               {s === "ALL" ? `All (${total})` : `${s.charAt(0) + s.slice(1).toLowerCase()} (${counts[s]})`}
             </button>
           ))}
+          <button
+            className={`btn-sm rounded-full px-3 border ${followUpsOnly ? "btn-primary" : dueCount > 0 ? "border-amber-300 text-amber-700 bg-amber-50" : "btn-outline"}`}
+            onClick={() => setFollowUpsOnly((v) => !v)}
+            aria-pressed={followUpsOnly}
+          >
+            Follow-ups Due ({dueCount})
+          </button>
         </div>
         <input className="input max-w-xs ml-auto" placeholder="Search name, email, phone, plot…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search inquiries" />
       </div>
@@ -350,7 +395,14 @@ function InquiriesInner() {
           <tbody>
             {filtered.map((i) => (
               <tr key={i.id}>
-                <td className="font-semibold text-forest-700">{i.name}</td>
+                <td className="font-semibold text-forest-700">
+                  {i.name}
+                  {i.latestLog?.notes && (
+                    <div className="font-normal text-[11px] text-gray-500 max-w-[220px] truncate" title={i.latestLog.notes}>
+                      “{i.latestLog.notes}”
+                    </div>
+                  )}
+                </td>
                 <td className="text-xs text-gray-600">{i.phone}<br />{i.email}</td>
                 <td>{i.plot ? `Plot ${i.plot.number}` : "-"}</td>
                 <td className="text-xs">{i.source}</td>
@@ -367,7 +419,12 @@ function InquiriesInner() {
                   ) : null}
                   <div className={canSetStatus(i) ? "mt-1" : ""}><StatusPill status={i.status} /></div>
                 </td>
-                <td><SlaBadge replied={i.replied} /></td>
+                <td>
+                  <SlaBadge replied={i.replied} />
+                  {isFollowUpDue(i) && (
+                    <div className="mt-1 text-[11px] font-semibold text-amber-600 whitespace-nowrap">Follow-up {dateFmt(i.nextFollowUpDate)}</div>
+                  )}
+                </td>
                 <td>
                   <AssigneeCell inquiry={i} users={users} canManage={canManage} onCommit={putInquiry} />
                 </td>
@@ -461,7 +518,11 @@ function InquiriesInner() {
               <p><span className="font-semibold text-gray-700">Plot:</span> {current.plot ? `Plot ${current.plot.number}` : "-"}</p>
               <p><span className="font-semibold text-gray-700">Source:</span> {current.source}</p>
               <p><span className="font-semibold text-gray-700">Assignee{current.assignees?.length > 1 ? "s" : ""}:</span> {assignedNamesOf(current) || "Unassigned"}</p>
-              <p><span className="font-semibold text-gray-700">Follow-up:</span> {dateFmt(current.followUpDate)}</p>
+              <p>
+                <span className="font-semibold text-gray-700">Next follow-up:</span>{" "}
+                {current.nextFollowUpDate ? dateFmt(current.nextFollowUpDate) : "-"}
+                {isFollowUpDue(current) && <span className="ml-1 text-amber-600 font-semibold">(due)</span>}
+              </p>
             </div>
             {current.message && (
               <div>
@@ -482,21 +543,34 @@ function InquiriesInner() {
                 }}
               />
             </div>
-            {canManage && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Follow-up Date">
-                  <input
-                    className="input"
-                    type="date"
-                    defaultValue={current.followUpDate ? String(current.followUpDate).slice(0, 10) : ""}
-                    onChange={(e) => putInquiry(current.id, { followUpDate: e.target.value || null })}
-                  />
-                </Field>
-              </div>
-            )}
+            <div>
+              <p className="label">Communication Log</p>
+              {historyError ? (
+                <p className="text-xs text-red-600">{historyError}</p>
+              ) : !detail ? (
+                <p className="text-xs text-gray-500">Loading log…</p>
+              ) : detail.logs?.length ? (
+                <ul className="space-y-2">
+                  {detail.logs.map((l) => (
+                    <li key={l.id} className="rounded-lg border border-gray-200 p-3">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
+                        <span className="font-semibold text-gray-700">{l.authorName}</span>
+                        <span>· {dateTimeFmt(l.createdAt)}</span>
+                        {l.followUpRequired && l.nextFollowUpDate
+                          ? <span className="pill pill-reserved">Follow-up {dateFmt(l.nextFollowUpDate)}</span>
+                          : <span className="pill pill-none">No further action</span>}
+                      </div>
+                      <p className="mt-2 text-sm text-gray-700 whitespace-pre-wrap">{l.notes}</p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-gray-500">No contacts logged yet. Use “Mark as Contacted” below to record the first one.</p>
+              )}
+            </div>
 
             <div>
-              <p className="label">Communication History</p>
+              <p className="label">Email History</p>
               {historyError ? (
                 <p className="text-xs text-red-600">{historyError}</p>
               ) : !detail ? (
@@ -570,9 +644,9 @@ function InquiriesInner() {
                     <span className="text-xs text-gray-500">This inquiry has no email address, so a reply cannot be sent.</span>
                   )
                 )}
-                {canProgress && !current.replied && (
-                  <button className="btn-outline btn-sm" onClick={markContacted} disabled={saving}>
-                    {saving ? "Saving…" : "Mark as Contacted"}
+                {canProgress && (
+                  <button className="btn-outline btn-sm" onClick={() => openContact(current)}>
+                    {current.replied ? "Log Contact" : "Mark as Contacted"}
                   </button>
                 )}
                 {current.replied && current.markedContactedAt && (
@@ -583,6 +657,59 @@ function InquiriesInner() {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Log Contact modal */}
+      <Modal open={!!contactFor} onClose={() => setContactFor(null)} title={`Log Contact · ${contactFor?.name || ""}`}>
+        {contactError && <div className="mb-4"><Alert type="error">{contactError}</Alert></div>}
+        <form onSubmit={submitContact} className="grid gap-4">
+          <p className="text-xs text-gray-600">
+            Record what was said on this contact. Saving flips the Response SLA to green and, if a follow-up
+            is owed, puts the inquiry into the Follow-ups Due list until the next contact is logged.
+          </p>
+          <Field label="Communication Notes" required>
+            <textarea
+              className="input"
+              rows={4}
+              required
+              maxLength={4000}
+              value={contactForm.notes}
+              placeholder='Exactly what the client said, e.g. "Requested viewing for Saturday", "Needs 2 weeks to pay"'
+              onChange={(e) => setContactForm((f) => ({ ...f, notes: e.target.value }))}
+            />
+          </Field>
+          <Field label="Follow-up Required?" required>
+            <select
+              className="input"
+              value={contactForm.followUpRequired ? "YES" : "NO"}
+              onChange={(e) => setContactForm((f) => ({ ...f, followUpRequired: e.target.value === "YES" }))}
+            >
+              <option value="NO">No Further Action Needed</option>
+              <option value="YES">Yes - Schedule Follow-up</option>
+            </select>
+          </Field>
+          {contactForm.followUpRequired && (
+            <Field label="Next Follow-up Date" required>
+              <input
+                className="input"
+                type="date"
+                required
+                value={contactForm.nextFollowUpDate}
+                onChange={(e) => setContactForm((f) => ({ ...f, nextFollowUpDate: e.target.value }))}
+              />
+            </Field>
+          )}
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-ghost" onClick={() => setContactFor(null)} disabled={savingContact}>Cancel</button>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={savingContact || !contactForm.notes.trim() || (contactForm.followUpRequired && !contactForm.nextFollowUpDate)}
+            >
+              {savingContact ? "Saving…" : "Save Contact"}
+            </button>
+          </div>
+        </form>
       </Modal>
 
       {/* Convert modal */}

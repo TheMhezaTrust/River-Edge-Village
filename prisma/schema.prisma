@@ -207,10 +207,38 @@ model Inquiry {
   // cron alerting on the same neglected inquiry more than once.
   markedContactedAt DateTime?
   slaAlertSent      Boolean   @default(false)
+  // Follow-up tracking. nextFollowUpDate is the authoritative "when do we chase
+  // this lead next", mirrored from the most recent InquiryLog so the Follow-ups Due
+  // view and the escalation cron can filter on a single column instead of ranking
+  // every log row. followUpAlertSent makes the cron raise one alert per overdue
+  // follow-up cycle; it resets to false whenever a new contact is logged.
+  nextFollowUpDate  DateTime?
+  followUpAlertSent Boolean   @default(false)
   createdAt    DateTime       @default(now())
   replies      InquiryReply[]
+  logs         InquiryLog[]
 
   @@index([createdAt])
+  @@index([nextFollowUpDate])
+}
+
+// An append-only communication log: every time the office reaches a prospect they
+// record what was said and whether a follow-up is owed, so an inquiry accumulates a
+// history rather than a single overwritten note. authorName is snapshotted (not a
+// live relation) so the log still reads correctly if the staff account is removed.
+model InquiryLog {
+  id               Int       @id @default(autoincrement())
+  inquiryId        Int
+  inquiry          Inquiry   @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  userId           Int?
+  authorName       String
+  notes            String
+  followUpRequired Boolean   @default(false)
+  nextFollowUpDate DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([inquiryId])
+  @@index([nextFollowUpDate])
 }
 
 // An inquiry can be worked by more than one person — a site viewing, say, is

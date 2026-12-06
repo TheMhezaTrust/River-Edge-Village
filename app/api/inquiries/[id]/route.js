@@ -22,14 +22,16 @@ export async function GET(req, { params }) {
         orderBy: { createdAt: "desc" },
         include: { sentBy: { select: { id: true, name: true } } },
       },
+      logs: { orderBy: { createdAt: "desc" } },
     },
   });
   if (!inquiry) return bad("Inquiry not found", 404);
-  const { assignees, replies, ...rest } = inquiry;
+  const { assignees, replies, logs, ...rest } = inquiry;
   return ok({
     ...rest,
     assignees: assignees.map((a) => a.user),
     replies,
+    logs,
     replied: isReplied({
       markedContactedAt: rest.markedContactedAt,
       hasSentReply: replies.some((r) => r.status === "SENT"),
@@ -60,18 +62,9 @@ export async function PUT(req, { params }) {
   const data = {};
   for (const k of allowed) if (k in b) data[k] = b[k] === "" ? null : b[k];
 
-  // "Mark as Contacted" is the manual SLA acknowledgement: it stamps the time the
-  // office says the prospect was reached (often from a personal Gmail or WhatsApp,
-  // which leaves no reply row) and, mirroring a successful in-app send, lifts a still
-  // NEW lead to CONTACTED. Available to both tiers — it is the same assertion as
-  // moving the status to Contacted, which the progress tier already holds.
-  if (b.markContacted) {
-    data.markedContactedAt = new Date();
-    if (!("status" in data) && b.status === undefined) {
-      const current = await prisma.inquiry.findUnique({ where: { id: Number(id) }, select: { status: true } });
-      if (current && current.status === "NEW") data.status = "CONTACTED";
-    }
-  }
+  // Contact acknowledgement and follow-up scheduling moved to POST /api/inquiries/[id]/log,
+  // which appends to the communication log rather than overwriting a single note. This
+  // PUT now only edits the inquiry's own fields and reassignment.
 
   // Reassignment is a manage-tier action (the progress tier may not reassign). The
   // join table is replaced wholesale from the submitted id list, and the first id is
@@ -95,7 +88,7 @@ export async function PUT(req, { params }) {
     return tx.inquiry.update({ where: { id: Number(id) }, data });
   });
 
-  await audit(user, b.markContacted ? "INQUIRY_MARKED_CONTACTED" : "INQUIRY_UPDATED", "Inquiry", inquiry.id, reassign ? { ...data, assigneeIds } : data);
+  await audit(user, "INQUIRY_UPDATED", "Inquiry", inquiry.id, reassign ? { ...data, assigneeIds } : data);
   return ok(inquiry);
 }
 
