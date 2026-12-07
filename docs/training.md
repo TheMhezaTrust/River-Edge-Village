@@ -122,8 +122,8 @@ Only the Administrator can change department records and follow-up dates; every 
 | Track a change you asked for | Finance → Approvals → tick **Include decided requests** |
 | Reserve a plot | Plots → click plot → Mark Reserved *(Administrator, Finance & Member Records)* |
 | Check BCMM status | Departments → BCMM card |
-| Post team news | Communication → Announcements *(Administrator, Finance & Member Records)* |
-| Message several people at once | Communication → Compose → tick each recipient, or **- Select All Staff -** for the whole office *(Administrator, Finance & Member Records)* — one send still writes a private thread per person, and replies come back to you alone |
+| Post team news | Communication → Announcements *(every office role — Administrator, Finance Admin, Finance & Member Records, Operations / Site Manager)* |
+| Message several people at once | Communication → Compose → tick each recipient, or **- Select All Staff -** for the whole office *(every office role)* — one send still writes a private thread per person, and replies come back to you alone |
 | Message the software owner | Communication → Compose *(Main Administrator only — the account is not in anybody else's recipient list)* |
 | Assign work | Tasks → Add Task *(Administrator, Finance & Member Records)* |
 | Answer a member's ticket | Support Inbox → open the ticket → Reply *(your own routed tickets)* |
