@@ -7,7 +7,7 @@ import PasswordConfirmModal from "@/components/ws/PasswordConfirmModal";
 
 // Administrators load the site geometry here: the erven file and, optionally, the
 // roads / dams / boundary file. The first press is always a dry run that shows the
-// report; writing needs a password confirmation and re-fits the map afterwards.
+// report; writing needs a password confirmation.
 export default function GeoImportModal({ open, onClose, onDone }) {
   const [erven, setErven] = useState(null);
   const [features, setFeatures] = useState(null);
@@ -62,9 +62,9 @@ export default function GeoImportModal({ open, onClose, onDone }) {
     <Modal open={open} onClose={onClose} title="Import the site map" wide>
       <div className="space-y-4">
         {error && <Alert type="error" onClose={() => setError(null)}>{error}</Alert>}
-        {done && <Alert type="success">Imported {done.report.summary.matched} erven. Map re-fitted: {done.fit.kind.toLowerCase()}, {done.fit.plotsUsed} GPS-locked plot(s).</Alert>}
+        {done && <Alert type="success">Imported {done.report.summary.matched} erven.</Alert>}
         <p className="text-sm text-gray-600">
-          Erven are matched by plot number. No plot is created or deleted, and an erf whose corners are locked by GPS or surveyed keeps its shape.
+          Erven are matched by plot number. No plot is created or deleted, and an erf whose shape is already surveyed keeps it.
           Add any plot listed as &quot;not in the database&quot; with + Add Plot first, then import again.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -73,7 +73,7 @@ export default function GeoImportModal({ open, onClose, onDone }) {
         </div>
         {s && (
           <div className="rounded-lg border border-gray-200 p-3 text-sm space-y-2">
-            <p><strong>{s.matched}</strong> of {s.inFile} erven matched · {s.create} new shapes · {s.update} updated · {s.keptBetterSource} kept (GPS or surveyed) · {s.features} map features.</p>
+            <p><strong>{s.matched}</strong> of {s.inFile} erven matched · {s.create} new shapes · {s.update} updated · {s.keptBetterSource} kept (already surveyed) · {s.features} map features.</p>
             {report.unmatchedInFile.length > 0 && <p className="text-amber-800">In the file but not in the database ({report.unmatchedInFile.length}): {report.unmatchedInFile.join(", ")}</p>}
             {report.unmatchedInDb.length > 0 && <p className="text-amber-800">In the database but not in the file ({report.unmatchedInDb.length}): {report.unmatchedInDb.join(", ")}</p>}
             {report.areaWarnings.length > 0 && <p className="text-gray-600">{report.areaWarnings.length} erven differ from their sold size by more than 5 %: {report.areaWarnings.slice(0, 30).map((w) => `${w.number} (${w.diffPct > 0 ? "+" : ""}${w.diffPct} %)`).join(", ")}{report.areaWarnings.length > 30 ? " …" : ""}</p>}
@@ -91,7 +91,7 @@ export default function GeoImportModal({ open, onClose, onDone }) {
         onClose={() => setConfirming(false)}
         onConfirmed={write}
         title="Confirm the map import"
-        description="This replaces the derived map shapes for River Edge and re-fits them to the GPS-locked plots."
+        description="This replaces the derived map shapes for River Edge with the ones in the file. Surveyed shapes are kept."
       />
     </Modal>
   );

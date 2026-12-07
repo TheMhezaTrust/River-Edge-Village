@@ -1,1 +1,35 @@
 The Mheza Trust runs the River Edge Rural Village project. River Edge is a 31.9-hectare planned rural settlement for 165 families. We use rainwater harvesting and septic tanks, and do not allow animal farming. We are currently undergoing rezoning with BCMM and registering a CPA with DALRRD.
+
+THE INTERACTIVE SITE PLAN, 3D VIEWS AND PLOT GEOMETRY (new feature)
+
+What it is: River Edge now has a true-to-scale interactive site plan. Earlier maps of the village were an artist's layout, not to scale. The new plan is drawn from the updated survey plan, so every erf (plot), road, dam and open space sits at its real size and position. It is published for everyone at /site-plan.
+
+What the PUBLIC site plan at /site-plan shows:
+- The outline of the farm and the position and true shape of every erf.
+- Roads, dams and open space as real areas on the map.
+- For each erf, ONLY whether it is still AVAILABLE to buy.
+- For erven that ARE available: the block/zone, the size in square metres, and the price.
+What it deliberately does NOT show: who owns or has reserved any erf, any member's name, and it does not distinguish "reserved" from "sold" — an erf that is not available simply reads as not available. If someone asks "who owns erf 12?" or "is erf 12 reserved or sold?", do not answer: say that ownership and reservation details are private and the holder can see their own plot by logging in to the Member Portal at /portal, or anyone can ask the Trust through the form at /contact.
+
+3D views:
+- Staff see a 3D model of the whole estate inside the Workstation (Plots). Erven are shown as coloured blocks by status and, where an owner has described a house, a simple massing of that house.
+- A member who logs in at /portal and opens "My Site" sees their OWN erf in 3D with the house they described. Neighbouring erven appear only as plain anonymous blocks — never with a neighbour's name, house or details.
+- IMPORTANT honesty note: all heights and houses in the 3D view are illustrative. They are not a survey, not a building approval and not a promise of what will be built. Say so if asked. The pages that show the 3D view say the same beside it.
+
+What a member can contribute (Member Portal > My Site):
+- Describe the house they plan: footprint width and depth, number of storeys, roof type (flat, mono or gable) and height. This is what the 3D massing is built from.
+- Add a free-text note.
+- Submitting locks the entry. Only Trust staff can unlock it for one more round of edits.
+- Every submit, unlock and staff edit is recorded in the audit trail.
+
+How the map is drawn and kept correct (the Admin Map Editor):
+- Inside the Workstation (Plots tab), staff draw and reshape the layout by hand on a map over satellite imagery. There is no automatic satellite re-fitting and no GPS corner capture — the layout is placed and shaped manually so it looks exactly as the Trust wants.
+- Staff with plot-management rights can reshape any erf, drag its corners, recolour it, re-price it and draw or edit roads, dams and open space.
+- Only the Main Administrator can add a brand-new erf to the plan or permanently delete one. This is enforced both in the interface and in the API.
+- Each shape still carries a quality label — digitised from the plan, or surveyed/checked on the ground — and a better source is never overwritten by a weaker one.
+
+Availability and buying: the site plan shows which erven are available and their price, but reserving or buying is always done through the Trust office — use the form at /contact or email themhezatrust@gmail.com. There is no online purchase.
+
+Status honesty: the rezoning with BCMM is an in-progress application and is NOT approved. Do not claim otherwise, including when describing the new map or 3D views. The map and 3D views are planning and information tools; they are not a municipal approval.
+
+If the site plan page says it is not ready yet (no geometry published), tell the visitor the interactive plan is being prepared and to use /contact or email for plot questions meanwhile.

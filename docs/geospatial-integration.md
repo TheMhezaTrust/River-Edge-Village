@@ -1,5 +1,29 @@
 # River Edge — geospatial, 3D and owner details: integration pack
 
+> **SUPERSEDED IN PART (7 Dec 2026 — Admin Map Editor).** The GPS corner-capture and
+> automatic satellite **re-fit** engine described in §2.2, §2.3 and §7 has been
+> **removed**. There is no `lib/geo-fit.js`, no `GeoFit` table, no
+> `/api/plots/[id]/coordinates` route, no member GPS corner readings, and no
+> `PlotOwnerDetail.corners` / coordinate-lock columns. Layout is now placed and shaped
+> **by hand** in a Leaflet + geoman **Admin Map Editor** inside the Workstation Plots
+> tab (`components/ws/MapEditor.jsx`), over Esri World Imagery.
+>
+> What replaced it:
+> - Erven are reshaped/recoloured/re-priced by any `plots:manage` role; a reshape saves
+>   via `PUT /api/plots/[id]/geometry` (`PlotGeometry.geomSource = SURVEYED`).
+> - Roads/dams/open space are `PlanFeature` rows drawn and edited through
+>   `POST|PUT|DELETE /api/geo/features`.
+> - `PlotGeometry` and `PlanFeature` each gained a nullable `color` column.
+> - **Only the Main Administrator (`SUPER_ADMIN`)** may create a new erf or permanently
+>   delete one, via the new `plots:create` / `plots:delete` permissions (not in
+>   `ALL_PERMS`), enforced in the UI and again in `POST /api/plots`,
+>   `DELETE /api/plots/[id]` and `DELETE /api/plots/bulk`.
+> - The 3D views, the public `/site-plan` and the member owner-detail house massing are
+>   unchanged.
+>
+> Everything below about re-fits, GPS corners, `GeoFit` and the coordinates routes is
+> historical and no longer reflects the code.
+
 **Return pack for the Qoder handoff of 3 Dec 2026 (snapshot `589c051`).**
 
 This pack covers Workstream A (A2–A7 of `08-task-brief.md`), plus the access model the Trust set on 3 Dec 2026. Every file is whole and labelled NEW or REPLACES. It was checked by merging it into the snapshot and running `NEXT_DIST_DIR=.next-prod next build`, which built cleanly. See §9 for what that run could not cover.

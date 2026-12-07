@@ -2,12 +2,11 @@ import { prisma } from "@/lib/prisma";
 import { getActivePortalSession, unauthorized, audit } from "@/lib/auth";
 import { ok, bad } from "@/lib/api";
 import { ensurePlotOwnerDetailTable } from "@/lib/provision";
-import { validateBuilding, validateCorners, detailState, memberView } from "@/lib/owner-detail";
+import { validateBuilding, detailState, memberView } from "@/lib/owner-detail";
 
 // A member's own details for one of their erven. They can save a draft as often
 // as they like while it is open; submitting locks it. Once locked, only staff can
-// open it again. Corner coordinates are refused outright once staff have locked
-// them — from then on they are part of the estate map and only staff revise them.
+// open it again.
 export async function PUT(req) {
   const session = await getActivePortalSession();
   if (!session) return unauthorized();
@@ -29,12 +28,6 @@ export async function PUT(req) {
     const v = validateBuilding(b.building);
     if (v.error) return bad(v.error);
     data.building = v.value ? JSON.stringify(v.value) : null;
-  }
-  if ("corners" in b) {
-    if (row?.coordsLockedAt) return bad("The corner coordinates for this plot have been locked by the Trust and can no longer be changed here.", 409);
-    const v = validateCorners(b.corners);
-    if (v.error) return bad(v.error);
-    data.corners = v.value ? JSON.stringify(v.value) : null;
   }
   if ("notes" in b) data.notes = b.notes ? String(b.notes).trim().slice(0, 2000) : null;
   if (b.submit) {

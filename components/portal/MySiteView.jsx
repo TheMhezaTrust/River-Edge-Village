@@ -6,8 +6,8 @@ import Link from "next/link";
 import { api } from "@/lib/api-client";
 import { Alert, Field, EmptyState } from "@/components/ui";
 import PageHeading from "@/components/portal/PageHeading";
-import { GEOM_SOURCE_LABELS, GPS_RULES } from "@/lib/geo";
-import { ROOF_TYPES, CORNER_LABELS } from "@/lib/owner-detail";
+import { GEOM_SOURCE_LABELS } from "@/lib/geo";
+import { ROOF_TYPES } from "@/lib/owner-detail";
 import { dateFmt, rightOfUseLabel } from "@/lib/format";
 
 const SiteModel3D = dynamic(() => import("@/components/geo/SiteModel3D"), {
@@ -19,9 +19,8 @@ const ROOF_LABELS = { FLAT: "Flat", MONO: "Mono-pitch", GABLE: "Gable" };
 const EMPTY_BUILDING = { widthM: "", depthM: "", storeys: "1", roof: "FLAT", heightM: "", rotationDeg: "0", offsetXM: "0", offsetYM: "0", use: "" };
 
 // The member's own erf, its 3D massing among the neighbours (shown only as blocks),
-// and the one-time form for what they plan to build and where the corners are.
-// Submitting locks the form; only the Trust can open it again. Corner coordinates
-// lock for good once the Trust confirms them.
+// and the one-time form for what they plan to build. Submitting locks the form;
+// only the Trust can open it again.
 export default function MySiteView() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -42,8 +41,7 @@ export default function MySiteView() {
       ...data.mine.map((m) => ({ id: m.id, ring: m.ring, color: m.id === plotId ? 0x52b788 : 0x95d5b2, height: 0.3, selectable: true })),
     ];
     const buildings = data.mine.filter((m) => m.details?.building).map((m) => ({ ring: m.ring, building: m.details.building }));
-    const pending = data.mine.map((m) => m.pendingRing).filter(Boolean);
-    return { erven, buildings, pending };
+    return { erven, buildings };
   }, [data, plotId]);
 
   if (error) return <Alert type="error">{error}</Alert>;
@@ -82,13 +80,11 @@ export default function MySiteView() {
             boundary={data.boundary?.ring || null}
             features={data.features}
             focusRing={plot?.ring || null}
-            pending={scene.pending}
             onSelect={setPlotId}
             height={480}
           />
           <p className="mt-2 text-center text-xs text-gray-500">
             The house is massing from the sizes you enter, not an approved plan. Heights are illustrative.
-            {plot?.pendingRing ? " The dashed purple line is where your corner readings put the plot; it moves onto the map once the Trust confirms them." : ""}
           </p>
         </div>
 
@@ -129,10 +125,8 @@ function Row({ k, v }) {
 function DetailsForm({ plot, onSaved }) {
   const d = plot.details;
   const editable = d.state !== "LOCKED";
-  const cornersEditable = editable && !plot.coordsLocked;
   const [building, setBuilding] = useState(() => (d.building ? Object.fromEntries(Object.entries({ ...EMPTY_BUILDING, ...d.building }).map(([k, v]) => [k, v ?? ""])) : EMPTY_BUILDING));
   const [hasHouse, setHasHouse] = useState(Boolean(d.building));
-  const [corners, setCorners] = useState(() => d.corners || []);
   const [notes, setNotes] = useState(d.notes || "");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -140,40 +134,13 @@ function DetailsForm({ plot, onSaved }) {
 
   const set = (k) => (e) => setBuilding((b) => ({ ...b, [k]: e.target.value }));
 
-  function addReading(label, reading) {
-    setCorners((cs) => {
-      const rest = cs.filter((c) => c.label !== label);
-      const cur = cs.find((c) => c.label === label) || { label, readings: [] };
-      return [...rest, { label, readings: [...cur.readings, reading] }].sort((a, b) => a.label.localeCompare(b.label));
-    });
-  }
-
-  // Standing on the corner is the most accurate way a member has to record it.
-  function captureLocation(label) {
-    if (!navigator.geolocation) return setMsg({ type: "error", text: "This device cannot share its location." });
-    setMsg({ type: "info", text: `Reading your location for corner ${label}… stand still on the corner.` });
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        addReading(label, { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracyM: Math.round(pos.coords.accuracy * 10) / 10, at: new Date().toISOString() });
-        setMsg({ type: "success", text: `Corner ${label}: reading added (±${Math.round(pos.coords.accuracy)} m).` });
-      },
-      (err) => setMsg({ type: "error", text: `Your location could not be read: ${err.message}.` }),
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
-    );
-  }
-
-  function removeReading(label, i) {
-    setCorners((cs) => cs.map((c) => (c.label === label ? { ...c, readings: c.readings.filter((_, j) => j !== i) } : c)).filter((c) => c.readings.length));
-  }
-
   async function save(submit) {
     setBusy(true);
     setMsg(null);
     try {
       const body = { plotId: plot.id, building: hasHouse ? building : null, notes, submit };
-      if (cornersEditable) body.corners = corners;
       await api.put("/api/portal/plot-details", body);
-      setMsg({ type: "success", text: submit ? "Thank you. Your details are submitted and locked. The Trust will confirm your corners." : "Saved. You can keep editing until you submit." });
+      setMsg({ type: "success", text: submit ? "Thank you. Your details are submitted and locked." : "Saved. You can keep editing until you submit." });
       setConfirmSubmit(false);
       onSaved();
     } catch (e) {
@@ -217,35 +184,6 @@ function DetailsForm({ plot, onSaved }) {
         )}
         <Field label="Anything else the Trust should know"><textarea className="input" rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       </fieldset>
-
-      <div className="rounded-lg border border-gray-200 p-4 space-y-3">
-        <h3 className="font-semibold text-gray-800">Corner coordinates {plot.coordsLocked ? "· confirmed by the Trust" : ""}</h3>
-        <p className="text-xs text-gray-500">
-          {plot.coordsLocked
-            ? "The Trust has confirmed these corners and they are now part of the estate map. Only the Trust can change them."
-            : `Stand on each corner peg and press "Use my location". Take ${GPS_RULES.minReadings} readings per corner, a minute apart; they should agree within ${GPS_RULES.maxSpreadM} m. Label the corners A, B, C… going round the plot.`}
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {CORNER_LABELS.slice(0, Math.max(4, corners.length + (cornersEditable ? 1 : 0))).map((label) => {
-            const c = corners.find((x) => x.label === label);
-            return (
-              <div key={label} className="rounded-lg bg-gray-50 p-3 text-xs space-y-1">
-                <div className="flex items-center justify-between">
-                  <strong className="text-sm">Corner {label}</strong>
-                  {cornersEditable && <button type="button" className="btn-outline btn-sm cursor-pointer" disabled={busy} onClick={() => captureLocation(label)}>Use my location</button>}
-                </div>
-                {(c?.readings || []).map((r, i) => (
-                  <div key={i} className="flex justify-between gap-2 font-mono">
-                    <span>{r.lat.toFixed(6)}, {r.lng.toFixed(6)}{r.accuracyM != null ? ` ±${r.accuracyM} m` : ""}</span>
-                    {cornersEditable && <button type="button" className="text-red-600 cursor-pointer" onClick={() => removeReading(label, i)} aria-label={`Remove reading ${i + 1} of corner ${label}`}>remove</button>}
-                  </div>
-                ))}
-                {!c && <p className="text-gray-400">No readings yet.</p>}
-              </div>
-            );
-          })}
-        </div>
-      </div>
 
       {editable && (
         <div className="flex flex-wrap justify-end gap-2">

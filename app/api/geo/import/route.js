@@ -3,7 +3,6 @@ import { guard, audit, can, forbidden, verifyConfirmToken } from "@/lib/auth";
 import { ok, bad } from "@/lib/api";
 import { ensureGeospatialTables, ensurePlotOwnerDetailTable } from "@/lib/provision";
 import { planGeometryImport, geometryWriteOps, reportOnly } from "@/lib/geo-import";
-import { refitProject } from "@/lib/geo-fit";
 
 // Imports the site geometry (GeoJSON) for River Edge. Moving where an erf is drawn
 // is a records correction, so it needs plots:manage AND settings:manage — in
@@ -37,9 +36,8 @@ export async function POST(req) {
   const batch = `import-${new Date().toISOString()}`;
   try {
     await prisma.$transaction(geometryWriteOps(prisma, plan, { projectId: project.id, batch }));
-    const fit = await refitProject(project.id, user);
-    await audit(user, "GEOMETRY_IMPORTED", "Project", project.id, { batch, ...report.summary, fit: { kind: fit.kind, plotsUsed: fit.plotsUsed, rmsM: fit.rmsM } });
-    return ok({ written: true, batch, report, fit });
+    await audit(user, "GEOMETRY_IMPORTED", "Project", project.id, { batch, ...report.summary });
+    return ok({ written: true, batch, report });
   } catch (e) {
     return bad(e.message);
   }

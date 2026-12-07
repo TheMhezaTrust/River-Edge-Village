@@ -7,7 +7,6 @@ import { api } from "@/lib/api-client";
 import { useFetch, PageHeader, LoadingBlock, ErrorBlock } from "@/components/ws/common";
 import { usePermissions, ReadOnlyNote } from "@/components/ws/permissions";
 import { Modal, Field, StatusPill, Alert, EmptyState } from "@/components/ui";
-import PlotMap from "@/components/PlotMap";
 import PlotGeoPanel from "@/components/ws/PlotGeoPanel";
 import GeoImportModal from "@/components/ws/GeoImportModal";
 import { uncertainReadings } from "@/lib/plan-layout";
@@ -18,6 +17,13 @@ import { zar, zarFull, dateTimeFmt, rightOfUseLabel } from "@/lib/format";
 const EMPTY_PLOT = { number: "", sizeSqm: "800", price: "", status: "AVAILABLE", block: "", description: "" };
 const STATUSES = ["AVAILABLE", "RESERVED", "SOLD"];
 const UNCERTAIN = uncertainReadings().sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+
+// Leaflet touches `window` on import, so the map editor is only ever loaded
+// client-side. It replaces the old static map as the Plots tab's MAP view.
+const MapEditor = dynamic(() => import("@/components/ws/MapEditor"), {
+  ssr: false,
+  loading: () => <LoadingBlock label="Loading the map editor…" />,
+});
 
 // three.js is ~170 KB gzipped; it loads only when someone opens the 3D view, and
 // never on the server.
@@ -30,6 +36,8 @@ const STATUS_3D = { AVAILABLE: [0x52b788, 0.4], RESERVED: [0xf6c445, 1.2], SOLD:
 export default function PlotsPage() {
   const { can } = usePermissions();
   const canManage = can("plots:manage");
+  const canCreate = can("plots:create");
+  const canDelete = can("plots:delete");
   const canImport = canManage && can("settings:manage");
 
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -56,11 +64,12 @@ export default function PlotsPage() {
   const [editId, setEditId] = useState(null);
   const [addOpen, setAddOpen] = useState(false);
   const [addForm, setAddForm] = useState(EMPTY_PLOT);
+  const [drawnRing, setDrawnRing] = useState(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
   const [checked, setChecked] = useState([]);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [surveyedOnly, setSurveyedOnly] = useState(false);
+  const [version, setVersion] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
 
   const blocks = useMemo(() => {
@@ -90,10 +99,93 @@ export default function PlotsPage() {
   function reloadAll() {
     reload();
     reloadSite();
+    setVersion((v) => v + 1);
   }
 
   function toggleCheck(id) {
     setChecked((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  }
+
+  // ---------- map editor handlers ----------
+  // Reshaping one erf persists its new outline without a full redraw (the editor
+  // already shows the edited shape); everything that changes the set of layers —
+  // a new erf, a delete, a bulk recolour or a drawn map element — goes through
+  // reloadAll(), which bumps `version` so the editor rebuilds.
+
+  async function saveGeometry({ plotId, ring }) {
+    try {
+      await api.put(`/api/plots/${plotId}/geometry`, { ring });
+    } catch (err) {
+      setFormError(err.message);
+    }
+  }
+
+  async function saveFeature(f) {
+    try {
+      if (f.id) await api.put(`/api/geo/features/${f.id}`, { ring: f.ring, color: f.color, label: f.label });
+      else await api.post("/api/geo/features", f);
+      reloadAll();
+    } catch (err) {
+      setFormError(err.message);
+    }
+  }
+
+  async function deleteFeature(id) {
+    try {
+      await api.del(`/api/geo/features/${id}`);
+      reloadAll();
+    } catch (err) {
+      setFormError(err.message);
+    }
+  }
+
+  async function editorBulk({ ids, ...patch }) {
+    setBulkBusy(true);
+    setFormError(null);
+    try {
+      await api.put("/api/plots/bulk", { ids, ...patch });
+      reloadAll();
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function editorBulkDelete({ ids }) {
+    setBulkBusy(true);
+    setFormError(null);
+    try {
+      await api.del(`/api/plots/bulk?ids=${ids.join(",")}`);
+      reloadAll();
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  // A shape drawn in PLOTS mode becomes a brand-new erf: open the Add modal with
+  // the ring remembered, so submitting files the plot and then saves its outline.
+  function drawPlot(ring) {
+    setDrawnRing(ring);
+    setAddForm(EMPTY_PLOT);
+    setFormError(null);
+    setAddOpen(true);
+  }
+
+  async function deletePlot(plot) {
+    setSaving(true);
+    setFormError(null);
+    try {
+      await api.del(`/api/plots/${plot.id}`);
+      setSelected(null);
+      reloadAll();
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function changeStatus(plot, status) {
@@ -160,10 +252,15 @@ export default function PlotsPage() {
     setSaving(true);
     setFormError(null);
     try {
-      await api.post("/api/plots", addForm);
+      const createdPlot = await api.post("/api/plots", addForm);
+      // If the erf was drawn on the map, persist its outline against the new id.
+      if (drawnRing && createdPlot?.id) {
+        await api.put(`/api/plots/${createdPlot.id}/geometry`, { ring: drawnRing });
+      }
       setAddOpen(false);
       setAddForm(EMPTY_PLOT);
-      reload();
+      setDrawnRing(null);
+      reloadAll();
     } catch (err) {
       setFormError(err.message);
     } finally {
@@ -208,7 +305,7 @@ export default function PlotsPage() {
               ))}
             </div>
             {canImport && <button className="btn-outline btn-sm" onClick={() => setImportOpen(true)}>Import map</button>}
-            {canManage && <button className="btn-primary btn-sm" onClick={() => { setFormError(null); setAddOpen(true); }}>+ Add Plot</button>}
+            {canCreate && <button className="btn-primary btn-sm" onClick={() => { setFormError(null); setDrawnRing(null); setAddOpen(true); }}>+ Add Plot</button>}
           </>
         }
       />
@@ -246,13 +343,22 @@ export default function PlotsPage() {
 
       {view === "MAP" && (
         <div className="card p-4">
-          {mappedCount > 0 && (
-            <label className="mb-3 flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
-              <input type="checkbox" className="cursor-pointer" checked={surveyedOnly} onChange={(e) => setSurveyedOnly(e.target.checked)} />
-              Show only geometry checked on the ground (GPS-locked or surveyed)
-            </label>
-          )}
-          <PlotMap plots={list} site={site} surveyedOnly={surveyedOnly} selectedId={selected?.id} onSelectPlot={(p) => { setSelected(p); setFormError(null); }} height={600} />
+          <MapEditor
+            plots={list}
+            features={site?.features || []}
+            boundary={site?.boundary?.ring || null}
+            version={version}
+            canManage={canManage}
+            canCreate={canCreate}
+            canDelete={canDelete}
+            onPlotClick={(p) => { setSelected(p); setFormError(null); }}
+            onSaveGeometry={saveGeometry}
+            onSaveFeature={saveFeature}
+            onDeleteFeature={deleteFeature}
+            onBulk={editorBulk}
+            onBulkDelete={editorBulkDelete}
+            onDrawPlot={drawPlot}
+          />
         </div>
       )}
 
@@ -401,6 +507,11 @@ export default function PlotsPage() {
                 <button className="btn-outline btn-sm" disabled={saving} onClick={() => toggleCertificate(selected)}>
                   {selected.certificateIssuedAt ? "Undo certificate issued" : "Mark certificate issued"}
                 </button>
+                {canDelete && (
+                  <button className="btn-ghost btn-sm text-red-600" disabled={saving} onClick={() => deletePlot(selected)}>
+                    Delete erf
+                  </button>
+                )}
                 <button className="btn-primary btn-sm ml-auto" disabled={saving} onClick={() => openEdit(selected)}>Edit Plot</button>
               </div>
             )}
@@ -439,8 +550,13 @@ export default function PlotsPage() {
       {canImport && <GeoImportModal open={importOpen} onClose={() => setImportOpen(false)} onDone={reloadAll} />}
 
       {/* Add plot modal */}
-      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add New Plot">
+      <Modal open={addOpen} onClose={() => { setAddOpen(false); setDrawnRing(null); }} title="Add New Plot">
         {formError && <div className="mb-4"><Alert type="error">{formError}</Alert></div>}
+        {drawnRing && (
+          <div className="mb-4 rounded-lg border border-forest-200 bg-forest-50 p-3 text-xs text-forest-900">
+            A shape was drawn on the map and will be saved as this erf&apos;s outline once you add it.
+          </div>
+        )}
         <form onSubmit={submitAdd} className="grid gap-4 sm:grid-cols-2">
           <Field label="Plot Number" required><input className="input" required value={addForm.number} onChange={(e) => setAddForm((f) => ({ ...f, number: e.target.value }))} /></Field>
           <Field label="Block"><input className="input" value={addForm.block} onChange={(e) => setAddForm((f) => ({ ...f, block: e.target.value }))} placeholder="A" /></Field>

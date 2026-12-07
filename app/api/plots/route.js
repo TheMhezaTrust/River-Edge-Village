@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { guard, audit } from "@/lib/auth";
+import { guard, audit, can, forbidden } from "@/lib/auth";
 import { ok, bad, created } from "@/lib/api";
 import { PLAN_W, PLAN_H, comparePlotNumbers } from "@/lib/plan-layout";
 import { ensurePlotCertificateColumn, ensureMemberRecordColumns, ensureGeospatialTables, ensurePlotOwnerDetailTable } from "@/lib/provision";
@@ -23,8 +23,8 @@ export async function GET(req) {
     where,
     include: {
       member: { select: { id: true, fullName: true } },
-      geometry: { select: { boundaryWkt: true, centroidLat: true, centroidLng: true, areaSqmMapped: true, geomSource: true, geomVerifiedAt: true } },
-      ownerDetail: { select: { submittedAt: true, lockedAt: true, coordsLockedAt: true, corners: true, building: true } },
+      geometry: { select: { boundaryWkt: true, centroidLat: true, centroidLng: true, areaSqmMapped: true, geomSource: true, geomVerifiedAt: true, color: true } },
+      ownerDetail: { select: { submittedAt: true, lockedAt: true, building: true } },
     },
   });
   plots.sort((a, b) => comparePlotNumbers(a.number, b.number));
@@ -98,8 +98,12 @@ export async function POST(req) {
       return ok(plot);
     }
 
-    // Genuinely new erf. Without survey coordinates it is parked in the first free slot on a
-    // coarse grid so it stays visible on the layout map instead of stacking at 0,0.
+    // Genuinely new erf. Bringing a plot onto the plan is held behind plots:create,
+    // which only the Main Administrator carries; re-assigning an existing free erf
+    // above stays a plots:manage power. Without survey coordinates it is parked in
+    // the first free slot on a coarse grid so it stays visible on the layout map
+    // instead of stacking at 0,0.
+    if (!can(user, "plots:create")) return forbidden();
     let position = b.x != null && b.y != null ? { x: Number(b.x), y: Number(b.y) } : null;
     if (!position) {
       const taken = await prisma.plot.findMany({ where: { projectId: project.id }, select: { x: true, y: true } });

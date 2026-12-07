@@ -112,7 +112,9 @@ export async function PUT(req, { params }) {
 }
 
 export async function DELETE(req, { params }) {
-  const { user, error } = await guard("plots:manage");
+  // Taking an erf off the plan for good is held behind plots:delete, which only the
+  // Main Administrator carries — reshaping or re-pricing a plot stays plots:manage.
+  const { user, error } = await guard("plots:delete");
   if (error) return error;
   const { id } = await params;
   try {

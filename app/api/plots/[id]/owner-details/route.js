@@ -13,7 +13,7 @@ export async function GET(req, { params }) {
   if (!row) return ok({ state: "OPEN", detail: null });
   return ok({
     state: detailState(row),
-    detail: { ...row, building: parseJson(row.building), corners: parseJson(row.corners, []) },
+    detail: { ...row, building: parseJson(row.building) },
   });
 }
 
@@ -21,7 +21,6 @@ export async function GET(req, { params }) {
 //   { action: "UNLOCK", note }  — let the member amend their details once more
 //   { action: "LOCK" }          — close it again without waiting for the member
 //   { action: "EDIT", building?, notes?, modelUrl? } — staff correct it directly
-// Corners are not edited here; they go through /coordinates, which re-fits the map.
 // Every action needs a password confirmation, because these details are the
 // Trust's record of what each owner said they would build.
 export async function PUT(req, { params }) {

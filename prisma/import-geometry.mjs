@@ -88,9 +88,7 @@ async function main() {
   if (!write) return;
   const batch = `import-${new Date().toISOString()}`;
   await prisma.$transaction(geometryWriteOps(prisma, plan, { projectId: project.id, batch }));
-  const { refitProject } = await import("../lib/geo-fit.js");
-  const fit = await refitProject(project.id, null);
-  console.log(`\n✔ Written as ${batch}. Re-fit: ${fit.kind}, ${fit.plotsUsed} locked plot(s), RMS ${fit.rmsM} m.`);
+  console.log(`\n✔ Written as ${batch}.`);
 }
 
 main()

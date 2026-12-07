@@ -50,8 +50,6 @@ model User {
   approvalsRequested   PendingFinancialApproval[] @relation("approvalRequester")
   approvalsDecided     PendingFinancialApproval[] @relation("approvalDecider")
   plotDetailUnlocks PlotOwnerDetail[] @relation("PlotDetailUnlock")
-  plotCoordLocks    PlotOwnerDetail[] @relation("PlotCoordsLock")
-  geoFits           GeoFit[]
 }
 
 model Member {
@@ -160,7 +158,6 @@ model Project {
   plots         Plot[]
   boundaries  FarmBoundary[]
   features    PlanFeature[]
-  geoFits     GeoFit[]
 }
 
 model Plot {
@@ -902,7 +899,7 @@ model PlotGeometry {
   plotId          Int       @unique
   plot            Plot      @relation(fields: [plotId], references: [id], onDelete: Cascade)
   boundaryWkt     String // WKT POLYGON, EPSG:4326, longitude first — what every map draws
-  baseWkt         String? // the derived shape as imported; re-fits always start from this
+  baseWkt         String? // the derived shape as imported
   centroidLat     Float
   centroidLng     Float
   areaSqmMapped   Float
@@ -910,6 +907,7 @@ model PlotGeometry {
   geomSource      String    @default("DERIVED") // DERIVED | GPS | SURVEYED
   geomNote        String?
   geomVerifiedAt  DateTime?
+  color           String? // editor override for how the erf is drawn; falls back to status
   importBatch     String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @default(now()) @updatedAt
@@ -945,6 +943,7 @@ model PlanFeature {
   wkt         String // WKT POLYGON, EPSG:4326
   baseWkt     String?
   widthM      Float? // roads only: the reserve width
+  color       String? // editor override for how the element is drawn; falls back to kind
   geomSource  String   @default("DERIVED")
   importBatch String?
   createdAt   DateTime @default(now())
@@ -953,10 +952,10 @@ model PlanFeature {
 }
 
 // What a member enters about their own erf. Filled in once and locked on submit;
-// staff with plots:manage unlock it for another round. building and corners are
-// JSON strings validated by lib/owner-detail.js, matching how Member.beneficiaries
-// is stored. memberId is the holder at the time of entry, so a plot that changes
-// hands keeps the old detail visible to staff but never to the new member.
+// staff with plots:manage unlock it for another round. building is a JSON string
+// validated by lib/owner-detail.js, matching how Member.beneficiaries is stored.
+// memberId is the holder at the time of entry, so a plot that changes hands keeps
+// the old detail visible to staff but never to the new member.
 model PlotOwnerDetail {
   id           Int       @id @default(autoincrement())
   plotId       Int       @unique
@@ -964,12 +963,8 @@ model PlotOwnerDetail {
   memberId     Int
   member       Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
   building     String? // JSON: { widthM, depthM, storeys, roof, heightM, rotationDeg, offsetXM, offsetYM, use }
-  corners      String? // JSON: [{ label, readings: [{ lat, lng, accuracyM, at }] }]
   notes        String?
   modelUrl     String? // staff-only: link to a full 3D model or render
-  coordsLockedAt   DateTime? // set when staff lock the corners; members can never change them after
-  coordsLockedById Int?
-  coordsLockedBy   User?    @relation("PlotCoordsLock", fields: [coordsLockedById], references: [id], onDelete: SetNull)
   submittedAt  DateTime?
   lockedAt     DateTime?
   unlockedAt   DateTime?
@@ -980,24 +975,4 @@ model PlotOwnerDetail {
   updatedAt    DateTime  @default(now()) @updatedAt
 
   @@index([memberId])
-}
-
-// One row per re-fit of the derived map to the GPS-locked plots. With one or two
-// locked plots the fit is a similarity (move, turn, scale) so a single plot cannot
-// shear the estate; from three plots it is a full affine.
-model GeoFit {
-  id          Int      @id @default(autoincrement())
-  projectId   Int
-  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  kind        String // NONE | SIMILARITY | AFFINE
-  params      String // JSON coefficients in the local metre plane, with the origin
-  plotsUsed   Int
-  pairs       Int
-  rmsM        Float
-  maxShiftM   Float
-  createdById Int?
-  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt   DateTime @default(now())
-
-  @@index([projectId])
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { PLAN_W, PLAN_H, PLAN_CELL_W, PLAN_CELL_H, BLOCK_LABELS, PLAN_DECOR } from "@/lib/plan-layout";
-import { parseWktPolygon, toLocal, bbox, centroid, cornerStats, ringFromCorners, GEOM_SOURCE_LABELS } from "@/lib/geo";
+import { parseWktPolygon, toLocal, bbox, centroid, GEOM_SOURCE_LABELS } from "@/lib/geo";
 
 const COLORS = {
   AVAILABLE: "#52b788",
@@ -19,16 +19,6 @@ const FEATURE_STYLE = {
 };
 
 const shapeOf = (p) => p.ring || parseWktPolygon(p.geometry?.boundaryWkt);
-
-function pendingRing(p) {
-  if (!p.ownerDetail || p.ownerDetail.coordsLockedAt || !p.ownerDetail.corners) return null;
-  try {
-    const corners = JSON.parse(p.ownerDetail.corners) || [];
-    return ringFromCorners(corners.map(cornerStats).filter((s) => s.mean).map((s) => s.mean));
-  } catch {
-    return null;
-  }
-}
 
 // Two maps in one component. Until any erf has a mapped shape, this is the legacy
 // plan-pixel schematic, unchanged, so the app works on day one. Once geometry is
@@ -173,9 +163,7 @@ function MetricMap({ plots, onSelectPlot, selectedId, height, site, mode, survey
             ))}
             <div className="pt-1 border-t border-gray-100 space-y-1">
               <div className="flex items-center gap-2"><span className="w-3.5 h-0 border-t-2 border-dashed border-gray-400 inline-block" /><span className="text-gray-700">Derived, not surveyed</span></div>
-              <div className="flex items-center gap-2"><span className="w-3.5 h-0 border-t-2 border-green-700 inline-block" /><span className="text-gray-700">Corners locked by GPS</span></div>
               <div className="flex items-center gap-2"><span className="w-3.5 h-0 border-t-2 border-gray-800 inline-block" /><span className="text-gray-700">Surveyed</span></div>
-              <div className="flex items-center gap-2"><span className="w-3.5 h-0 border-t-2 border-dashed border-purple-600 inline-block" /><span className="text-gray-700">Corners entered, awaiting lock</span></div>
             </div>
           </>
         )}
@@ -247,11 +235,6 @@ function MetricMap({ plots, onSelectPlot, selectedId, height, site, mode, survey
               );
             })}
 
-            {!isPublic && plots.map((p) => {
-              const ring = pendingRing(p);
-              return ring ? <path key={`pending-${p.id}`} d={layout.path(ring)} fill="none" stroke="#9333ea" strokeWidth={1.4 * scale} strokeDasharray={`${3 * scale} ${2 * scale}`} pointerEvents="none" /> : null;
-            })}
-
             {!isPublic && !surveyedOnly && layout.unmapped.length > 0 && (
               <g>
                 <text x={vx + 20} y={layout.stripTop} fontSize={9} fontWeight="700" fill="#7f5539">
@@ -289,8 +272,8 @@ function MetricMap({ plots, onSelectPlot, selectedId, height, site, mode, survey
       </div>
       <p className="text-xs text-gray-500 mt-2 text-center">
         {isPublic
-          ? "Drawn to scale from the updated site plan and fitted to satellite imagery; boundaries are indicative until surveyed. Scroll to zoom · drag to pan · click an available erf to enquire."
-          : `True scale, north up. Shapes marked derived come from the updated site plan fitted to satellite imagery and GPS; they are not a survey.${site?.fit && site.fit.kind !== "NONE" ? ` Fitted to ${site.fit.plotsUsed} GPS-locked plot${site.fit.plotsUsed === 1 ? "" : "s"} (RMS ${site.fit.rmsM} m).` : ""} Scroll to zoom · drag to pan · click an erf for details.`}
+          ? "Drawn to scale from the updated site plan; boundaries are indicative until surveyed. Scroll to zoom · drag to pan · click an available erf to enquire."
+          : "True scale, north up. Shapes marked derived come from the updated site plan; they are not a survey. Scroll to zoom · drag to pan · click an erf for details."}
       </p>
     </div>
   );
