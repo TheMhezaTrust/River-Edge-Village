@@ -95,10 +95,13 @@ export default function MapEditor({
   canManage = false,
   canCreate = false,
   canDelete = false,
+  canEditBoundary = false,
   onPlotClick,
   onSaveGeometry,
   onSaveFeature,
   onDeleteFeature,
+  onLabelClick,
+  onSaveBoundary,
   onBulk,
   onBulkDelete,
   onDrawPlot,
@@ -124,8 +127,8 @@ export default function MapEditor({
   // setup always sees the current values without re-running.
   const stateRef = useRef({ mode, drawKind, drawColor, canManage, canCreate, canDelete });
   stateRef.current = { mode, drawKind, drawColor, canManage, canCreate, canDelete };
-  const cbRef = useRef({ onPlotClick, onSaveGeometry, onSaveFeature, onDeleteFeature, onBulk, onBulkDelete, onDrawPlot });
-  cbRef.current = { onPlotClick, onSaveGeometry, onSaveFeature, onDeleteFeature, onBulk, onBulkDelete, onDrawPlot };
+  const cbRef = useRef({ onPlotClick, onSaveGeometry, onSaveFeature, onDeleteFeature, onLabelClick, onSaveBoundary, onBulk, onBulkDelete, onDrawPlot });
+  cbRef.current = { onPlotClick, onSaveGeometry, onSaveFeature, onDeleteFeature, onLabelClick, onSaveBoundary, onBulk, onBulkDelete, onDrawPlot };
   const dataRef = useRef({ plots, features });
   dataRef.current = { plots, features };
 
@@ -203,12 +206,25 @@ export default function MapEditor({
     const { plots, features } = dataRef.current;
     const isPlots = mode === "PLOTS";
 
-    // Farm outline for context, never editable.
+    // Farm outline. Read-only context for everybody; the Main Administrator may
+    // reshape it, and only in PLOTS mode so the map-element tools cannot cut it.
+    const boundaryEditable = canEditBoundary && isPlots;
     boundaryRef.current.clearLayers();
     if (boundary?.length) {
-      L.polygon(boundary.map(([lng, lat]) => [lat, lng]), {
-        color: "#c8a27a", weight: 2, dashArray: "6 4", fill: false, interactive: false, pmIgnore: true,
+      const bl = L.polygon(boundary.map(([lng, lat]) => [lat, lng]), {
+        color: "#c8a27a",
+        weight: boundaryEditable ? 3 : 2,
+        dashArray: boundaryEditable ? undefined : "6 4",
+        fill: false,
+        interactive: boundaryEditable,
+        pmIgnore: !boundaryEditable,
       }).addTo(boundaryRef.current);
+      if (boundaryEditable) {
+        bl.bindTooltip("Farm boundary — Edit to reshape, drag a corner to move it", { sticky: true });
+        bl.on("pm:edit pm:dragend pm:cut", () => {
+          cbRef.current.onSaveBoundary?.({ ring: toLngLat(bl) });
+        });
+      }
     }
 
     // Map elements.
@@ -216,26 +232,36 @@ export default function MapEditor({
     featureLayersRef.current.clear();
     for (const f of features) {
       if (!f.ring?.length) continue;
+      // A traced erf that has not been given its plot number yet. It is labelled
+      // from the PLOTS mode (click opens the labelling panel), so unlike roads and
+      // dams it stays interactive and reshape-able while editing plots.
+      const isUnnum = f.kind === "UNNUMBERED_ERF";
       const layer = L.polygon(f.ring.map(([lng, lat]) => [lat, lng]), {
-        color: "#5b4636",
-        weight: 1,
-        fillColor: f.color || KIND_COLOR[f.kind] || "#cccccc",
-        fillOpacity: 0.6,
-        interactive: !isPlots && canManage,
-        pmIgnore: isPlots || !canManage,
+        color: isUnnum ? "#7c3aed" : "#5b4636",
+        weight: isUnnum ? 1.5 : 1,
+        dashArray: isUnnum ? "5 3" : undefined,
+        fillColor: isUnnum ? "#ffffff" : f.color || KIND_COLOR[f.kind] || "#cccccc",
+        fillOpacity: isUnnum ? 0.18 : 0.6,
+        interactive: canManage && (isUnnum || !isPlots),
+        pmIgnore: !canManage || (!isUnnum && isPlots),
       });
       layer.pmFeatureId = f.id;
       layer.pmKind = f.kind;
-      if (!isPlots && canManage) {
+      if (canManage && (isUnnum || !isPlots)) {
         layer.on("pm:edit pm:dragend pm:cut", () => {
           cbRef.current.onSaveFeature?.({ id: f.id, kind: f.kind, ring: toLngLat(layer), color: f.color });
         });
         layer.on("contextmenu", () => {
-          if (window.confirm(`Delete this ${KIND_LABEL[f.kind] || f.kind.toLowerCase()}?`)) {
+          if (window.confirm(isUnnum ? "Discard this unnumbered traced shape?" : `Delete this ${KIND_LABEL[f.kind] || f.kind.toLowerCase()}?`)) {
             cbRef.current.onDeleteFeature?.(f.id);
           }
         });
-        layer.bindTooltip(`${KIND_LABEL[f.kind] || f.kind}${f.label ? ` · ${f.label}` : ""} — right-click to delete`, { sticky: true });
+        if (isUnnum) {
+          layer.on("click", () => cbRef.current.onLabelClick?.(f));
+          layer.bindTooltip("Unnumbered erf · click to label · Edit to reshape · right-click to discard", { sticky: true });
+        } else {
+          layer.bindTooltip(`${KIND_LABEL[f.kind] || f.kind}${f.label ? ` · ${f.label}` : ""} — right-click to delete`, { sticky: true });
+        }
       }
       layer.addTo(featureGroupRef.current);
       featureLayersRef.current.set(f.id, layer);
@@ -301,7 +327,7 @@ export default function MapEditor({
     // counts (not the array identities) are the dependency so an in-progress edit is
     // not torn down on every parent render; content edits come through a version bump.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, mode, version, canManage, plots.length, features.length, boundary?.length]);
+  }, [ready, mode, version, canManage, canEditBoundary, plots.length, features.length, boundary?.length]);
 
   // ---------- selection highlight ----------
   function applySelectionStyles(ids) {
@@ -424,9 +450,11 @@ export default function MapEditor({
         <span className="flex items-center gap-1.5"><i className="inline-block h-3 w-3 rounded-sm" style={{ background: KIND_COLOR.ROAD }} /> Road</span>
         <span className="flex items-center gap-1.5"><i className="inline-block h-3 w-3 rounded-sm" style={{ background: KIND_COLOR.DAM }} /> Dam</span>
         <span className="flex items-center gap-1.5"><i className="inline-block h-3 w-3 rounded-sm border border-dashed border-slate-600 bg-slate-400/40" /> Not placed yet</span>
+        <span className="flex items-center gap-1.5"><i className="inline-block h-3 w-3 rounded-sm border border-dashed border-violet-600 bg-white" /> Unnumbered traced erf</span>
+        <span className="flex items-center gap-1.5"><i className="inline-block h-3 w-3 rounded-sm border-2 border-[#c8a27a]" /> Farm boundary{canEditBoundary ? " (editable)" : ""}</span>
         <span className="ml-auto text-gray-500">
           {mode === "PLOTS"
-            ? "Click an erf for details · shift-click to multi-select · Edit then drag a corner node to reshape."
+            ? `Click an erf for details · shift-click to multi-select · Edit then drag a corner node to reshape.${canEditBoundary ? " The farm outline can be reshaped the same way." : ""}`
             : "Draw roads, dams and free space, then drag their nodes to shape them."}
         </span>
       </div>

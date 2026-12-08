@@ -9,8 +9,9 @@ import { usePermissions, ReadOnlyNote } from "@/components/ws/permissions";
 import { Modal, Field, StatusPill, Alert, EmptyState } from "@/components/ui";
 import PlotGeoPanel from "@/components/ws/PlotGeoPanel";
 import GeoImportModal from "@/components/ws/GeoImportModal";
+import LoadDesignModal from "@/components/ws/LoadDesignModal";
 import { uncertainReadings } from "@/lib/plan-layout";
-import { parseWktPolygon } from "@/lib/geo";
+import { parseWktPolygon, areaSqm } from "@/lib/geo";
 import { parseJson } from "@/lib/owner-detail";
 import { zar, zarFull, dateTimeFmt, rightOfUseLabel } from "@/lib/format";
 
@@ -39,6 +40,9 @@ export default function PlotsPage() {
   const canCreate = can("plots:create");
   const canDelete = can("plots:delete");
   const canImport = canManage && can("settings:manage");
+  // Moving the farm's outer boundary is its own power, held by the Main
+  // Administrator alone: it changes what the Trust owns, not how an erf is recorded.
+  const canEditBoundary = can("geo:boundary");
 
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [blockFilter, setBlockFilter] = useState("ALL");
@@ -62,6 +66,7 @@ export default function PlotsPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState(null);
   const [editId, setEditId] = useState(null);
+  const [editColorWas, setEditColorWas] = useState("");
   const [addOpen, setAddOpen] = useState(false);
   const [addForm, setAddForm] = useState(EMPTY_PLOT);
   const [drawnRing, setDrawnRing] = useState(null);
@@ -71,6 +76,11 @@ export default function PlotsPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [version, setVersion] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
+  const [designOpen, setDesignOpen] = useState(false);
+  const [labelTarget, setLabelTarget] = useState(null);
+  const [labelForm, setLabelForm] = useState(null);
+  const [labelBusy, setLabelBusy] = useState(false);
+  const [labelError, setLabelError] = useState(null);
 
   const blocks = useMemo(() => {
     const set = new Set((allPlots || []).map((p) => p.block).filter(Boolean));
@@ -136,6 +146,53 @@ export default function PlotsPage() {
       reloadAll();
     } catch (err) {
       setFormError(err.message);
+    }
+  }
+
+  // The farm outline is appended as a new boundary rather than written over the old
+  // one, so a surveyor's diagram still outranks it and the earlier shape survives.
+  async function saveBoundary({ ring }) {
+    try {
+      await api.put("/api/geo/boundary", { ring });
+      reloadAll();
+    } catch (err) {
+      setFormError(err.message);
+    }
+  }
+
+  // Clicking a traced, unnumbered erf opens the labelling panel. The size is
+  // pre-filled from the traced outline's own area; the server only writes it if the
+  // plot has no size recorded yet, so an official sold size is never touched.
+  function openLabel(f) {
+    setLabelTarget(f);
+    setLabelError(null);
+    setLabelForm({
+      number: "",
+      sizeSqm: String(Math.round(areaSqm(f.ring) || 0) || ""),
+      status: "AVAILABLE",
+      color: f.color || "#52b788",
+    });
+  }
+
+  async function saveLabel() {
+    if (!labelTarget || !labelForm) return;
+    setLabelBusy(true);
+    setLabelError(null);
+    try {
+      await api.post("/api/geo/label", {
+        featureId: labelTarget.id,
+        number: labelForm.number,
+        sizeSqm: Number(labelForm.sizeSqm) || null,
+        status: labelForm.status,
+        color: labelForm.color,
+      });
+      setLabelTarget(null);
+      setLabelForm(null);
+      reloadAll();
+    } catch (err) {
+      setLabelError(err.message);
+    } finally {
+      setLabelBusy(false);
     }
   }
 
@@ -226,7 +283,9 @@ export default function PlotsPage() {
       block: plot.block || "",
       description: plot.description || "",
       purchasedAt: plot.purchasedAt ? new Date(plot.purchasedAt).toISOString().slice(0, 10) : "",
+      color: plot.geometry?.color || "",
     });
+    setEditColorWas(plot.geometry?.color || "");
     setFormError(null);
     setEditOpen(true);
   }
@@ -237,9 +296,14 @@ export default function PlotsPage() {
     setFormError(null);
     try {
       await api.put(`/api/plots/${editId}`, editForm);
+      // The map colour lives on the erf's shape, not on the plot row, so it is saved
+      // separately and only when it actually changed.
+      const recoloured = editForm.color !== editColorWas;
+      if (recoloured) await api.put(`/api/plots/${editId}/geometry`, { color: editForm.color || null });
       setEditOpen(false);
       setSelected(null);
-      reload();
+      if (recoloured) reloadAll();
+      else reload();
     } catch (err) {
       setFormError(err.message);
     } finally {
@@ -304,13 +368,14 @@ export default function PlotsPage() {
                 </button>
               ))}
             </div>
+            {canImport && <button className="btn-outline btn-sm" onClick={() => setDesignOpen(true)}>Load design</button>}
             {canImport && <button className="btn-outline btn-sm" onClick={() => setImportOpen(true)}>Import map</button>}
             {canCreate && <button className="btn-primary btn-sm" onClick={() => { setFormError(null); setDrawnRing(null); setAddOpen(true); }}>+ Add Plot</button>}
           </>
         }
       />
 
-      {formError && !editOpen && !addOpen && <div className="mb-4"><Alert type="error" onClose={() => setFormError(null)}>{formError}</Alert></div>}
+      {formError && !editOpen && !addOpen && !labelTarget && <div className="mb-4"><Alert type="error" onClose={() => setFormError(null)}>{formError}</Alert></div>}
       {!canManage && <div className="mb-4"><ReadOnlyNote label="all plot records" /></div>}
 
       <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
@@ -351,13 +416,16 @@ export default function PlotsPage() {
             canManage={canManage}
             canCreate={canCreate}
             canDelete={canDelete}
+            canEditBoundary={canEditBoundary}
             onPlotClick={(p) => { setSelected(p); setFormError(null); }}
             onSaveGeometry={saveGeometry}
             onSaveFeature={saveFeature}
             onDeleteFeature={deleteFeature}
+            onSaveBoundary={saveBoundary}
             onBulk={editorBulk}
             onBulkDelete={editorBulkDelete}
             onDrawPlot={drawPlot}
+            onLabelClick={openLabel}
           />
         </div>
       )}
@@ -536,6 +604,12 @@ export default function PlotsPage() {
             <Field label="Date of Purchase">
               <input className="input" type="date" value={editForm.purchasedAt} onChange={(e) => setEditForm((f) => ({ ...f, purchasedAt: e.target.value }))} />
             </Field>
+            <Field label="Map colour">
+              <div className="flex items-center gap-2">
+                <input className="input h-10 p-1" type="color" value={editForm.color || "#52b788"} onChange={(e) => setEditForm((f) => ({ ...f, color: e.target.value }))} />
+                <button type="button" className="btn-ghost btn-sm" onClick={() => setEditForm((f) => ({ ...f, color: "" }))}>Follow status</button>
+              </div>
+            </Field>
             <Field label="Description" className="sm:col-span-2">
               <textarea className="input" rows={2} value={editForm.description} onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))} />
             </Field>
@@ -547,7 +621,38 @@ export default function PlotsPage() {
         )}
       </Modal>
 
+      {/* Label an unnumbered traced shape */}
+      <Modal open={!!labelTarget && !!labelForm} onClose={() => { setLabelTarget(null); setLabelForm(null); }} title="Label this traced erf">
+        {labelForm && (
+          <form onSubmit={(e) => { e.preventDefault(); saveLabel(); }} className="grid gap-4 sm:grid-cols-2">
+            {labelError && <div className="sm:col-span-2"><Alert type="error">{labelError}</Alert></div>}
+            <Field label="Plot Number" required>
+              <input className="input" required value={labelForm.number} onChange={(e) => setLabelForm((f) => ({ ...f, number: e.target.value }))} placeholder="e.g. 142" />
+            </Field>
+            <Field label="Status">
+              <select className="input" value={labelForm.status} onChange={(e) => setLabelForm((f) => ({ ...f, status: e.target.value }))}>
+                {STATUSES.map((s) => <option key={s} value={s}>{s.charAt(0) + s.slice(1).toLowerCase()}</option>)}
+              </select>
+            </Field>
+            <Field label="Size (m²)">
+              <input className="input" type="number" min="1" value={labelForm.sizeSqm} onChange={(e) => setLabelForm((f) => ({ ...f, sizeSqm: e.target.value }))} />
+            </Field>
+            <Field label="Map colour">
+              <input className="input h-10 p-1" type="color" value={labelForm.color} onChange={(e) => setLabelForm((f) => ({ ...f, color: e.target.value }))} />
+            </Field>
+            <p className="sm:col-span-2 text-xs text-gray-500">
+              The size shown is measured off the traced outline. It is written to the plot only if that plot has no size recorded yet, so an official size is never overwritten.
+            </p>
+            <div className="sm:col-span-2 flex justify-end gap-2">
+              <button type="button" className="btn-ghost" onClick={() => { setLabelTarget(null); setLabelForm(null); }}>Cancel</button>
+              <button type="submit" className="btn-primary" disabled={labelBusy}>{labelBusy ? "Saving…" : "Save to this shape"}</button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
       {canImport && <GeoImportModal open={importOpen} onClose={() => setImportOpen(false)} onDone={reloadAll} />}
+      {canImport && <LoadDesignModal open={designOpen} onClose={() => setDesignOpen(false)} onDone={reloadAll} />}
 
       {/* Add plot modal */}
       <Modal open={addOpen} onClose={() => { setAddOpen(false); setDrawnRing(null); }} title="Add New Plot">
