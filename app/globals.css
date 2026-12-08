@@ -38,6 +38,12 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Tailwind preflight sets `img { max-width: 100% }`, which constrains Leaflet's
+   absolutely-positioned map tiles. Leaflet needs its images at their natural size. */
+.leaflet-container img {
+  max-width: none !important;
+}
+
 body {
   background: var(--color-cream);
   color: #1f2937;

@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import "leaflet/dist/leaflet.css";
 import "@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css";
-import { parseWktPolygon } from "@/lib/geo";
+import { parseWktPolygon, toLocal, fromLocal, bbox } from "@/lib/geo";
+import { PLAN_W, PLAN_H } from "@/lib/plan-layout";
 
 // The administrator's map editor, shown in the Plots tab of the Workstation. It is a
 // Leaflet map over Esri World Imagery with geoman's draw / edit / drag / cut tools,
@@ -44,6 +45,47 @@ function outerRing(ll) {
 }
 
 const toLngLat = (layer) => outerRing(layer.getLatLngs()).map((p) => [p.lng, p.lat]);
+
+// Erven that have never been placed have no PlotGeometry row, so there is nothing to
+// draw and the map looks empty. Rather than make an administrator draw all ~286 from
+// scratch, each unmapped erf gets a placeholder rectangle positioned from its legacy
+// plan-pixel coordinates (Plot.x / Plot.y in the 1600×780 survey-layout grid), scaled
+// into the farm's real-world extent. The relative layout of the old plan is preserved,
+// so the administrator only has to nudge shapes into place. The placeholder is NOT
+// persisted: the first drag or reshape saves a real outline via onSaveGeometry, and
+// until then it never reaches the public site plan, the 3D view or the database.
+
+// The farm's real-world box in the local metre plane. Uses the boundary outline when
+// one exists; otherwise a default box centred on the farm with the plan's aspect ratio.
+function farmFrame(boundary) {
+  if (boundary?.length) {
+    const [minLng, minLat, maxLng, maxLat] = bbox(boundary);
+    const origin = [(minLng + maxLng) / 2, (minLat + maxLat) / 2];
+    const [e0, n0] = toLocal([minLng, minLat], origin);
+    const [e1, n1] = toLocal([maxLng, maxLat], origin);
+    return { origin, minE: e0, maxE: e1, minN: n0, maxN: n1 };
+  }
+  const origin = [27.772, -33.066]; // [lng, lat] default farm centre
+  return { origin, minE: -350, maxE: 350, minN: -170, maxN: 170 };
+}
+
+// A placeholder rectangle for an unmapped erf, as a closed [lng, lat] ring, or null if
+// the plot carries no plan coordinates to position it from.
+function placeholderRing(p, frame) {
+  if (typeof p.x !== "number" || typeof p.y !== "number") return null;
+  const { origin, minE, maxE, minN, maxN } = frame;
+  const e = minE + (p.x / PLAN_W) * (maxE - minE);
+  const n = maxN - (p.y / PLAN_H) * (maxN - minN); // plan y grows southwards
+  const hw = Math.max(5, ((maxE - minE) / PLAN_W) * 20);
+  const hh = Math.max(5, ((maxN - minN) / PLAN_H) * 20);
+  return [
+    fromLocal([e - hw, n - hh], origin),
+    fromLocal([e + hw, n - hh], origin),
+    fromLocal([e + hw, n + hh], origin),
+    fromLocal([e - hw, n + hh], origin),
+    fromLocal([e - hw, n - hh], origin),
+  ];
+}
 
 export default function MapEditor({
   plots = [],
@@ -102,7 +144,18 @@ export default function MapEditor({
       if (disposed || !mountRef.current) return;
       LRef.current = L;
 
-      map = L.map(mountRef.current, { center: [-33.066, 27.772], zoom: 18, zoomControl: true, preferCanvas: true });
+      map = L.map(mountRef.current, {
+        center: [-33.066, 27.772],
+        zoom: 18,
+        zoomControl: true,
+        dragging: true,
+        scrollWheelZoom: true,
+        doubleClickZoom: true,
+        touchZoom: true,
+        boxZoom: true,
+        keyboard: true,
+        preferCanvas: true,
+      });
       L.tileLayer(ESRI_URL, { maxZoom: 22, minZoom: 15, attribution: ESRI_ATTR }).addTo(map);
       mapRef.current = map;
 
@@ -188,24 +241,35 @@ export default function MapEditor({
       featureLayersRef.current.set(f.id, layer);
     }
 
-    // Erven.
+    // Erven. An erf with a saved shape is drawn from it; an erf that has never been
+    // placed gets a placeholder rectangle from its legacy plan coordinates, so the
+    // layout is visible and can be dragged into position instead of drawn from scratch.
+    const frame = farmFrame(boundary);
     plotGroupRef.current.clearLayers();
     plotLayersRef.current.clear();
+    const drawnRings = [];
     for (const p of plots) {
-      const ring = parseWktPolygon(p.geometry?.boundaryWkt);
+      const mapped = parseWktPolygon(p.geometry?.boundaryWkt);
+      const ring = mapped || (isPlots ? placeholderRing(p, frame) : null);
       if (!ring) continue;
-      const fill = p.geometry?.color || STATUS_COLOR[p.status] || "#cccccc";
+      drawnRings.push(ring);
+      const isPlaceholder = !mapped;
+      const fill = isPlaceholder ? "#94a3b8" : p.geometry?.color || STATUS_COLOR[p.status] || "#cccccc";
       const layer = L.polygon(ring.map(([lng, lat]) => [lat, lng]), {
-        color: "#1b4332",
-        weight: 1,
+        color: isPlaceholder ? "#475569" : "#1b4332",
+        weight: isPlaceholder ? 1.5 : 1,
+        dashArray: isPlaceholder ? "4 3" : undefined,
         fillColor: fill,
-        fillOpacity: 0.75,
+        fillOpacity: isPlaceholder ? 0.35 : 0.75,
         interactive: isPlots,
         pmIgnore: !isPlots || !canManage,
       });
       layer.pmPlotId = p.id;
       if (isPlots) {
-        layer.bindTooltip(`Erf ${p.number} · ${p.status.toLowerCase()}`, { sticky: true });
+        layer.bindTooltip(
+          isPlaceholder ? `Erf ${p.number} · not placed yet — drag into position` : `Erf ${p.number} · ${p.status.toLowerCase()}`,
+          { sticky: true }
+        );
         layer.on("click", (e) => {
           if (e.originalEvent?.shiftKey) {
             setSelected((cur) => (cur.includes(p.id) ? cur.filter((x) => x !== p.id) : [...cur, p.id]));
@@ -224,15 +288,20 @@ export default function MapEditor({
     }
 
     // Frame the whole estate the first time there is something to show.
-    const all = [...(boundary || []), ...plots.flatMap((p) => parseWktPolygon(p.geometry?.boundaryWkt) || [])];
+    const all = [...(boundary || []), ...drawnRings.flat()];
     if (all.length) {
       const lats = all.map(([lng, lat]) => lat);
       const lngs = all.map(([lng, lat]) => lng);
       map.fitBounds([[Math.min(...lats), Math.min(...lngs)], [Math.max(...lats), Math.max(...lngs)]], { padding: [30, 30], maxZoom: 20 });
     }
+    map.invalidateSize();
     applySelectionStyles(selected);
+    // Re-runs when the map becomes ready, the mode or permissions change, the parent
+    // asks for a full redraw (version), or the data first arrives / changes size. The
+    // counts (not the array identities) are the dependency so an in-progress edit is
+    // not torn down on every parent render; content edits come through a version bump.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, mode, version, canManage]);
+  }, [ready, mode, version, canManage, plots.length, features.length, boundary?.length]);
 
   // ---------- selection highlight ----------
   function applySelectionStyles(ids) {
@@ -354,6 +423,7 @@ export default function MapEditor({
         <span className="flex items-center gap-1.5"><i className="inline-block h-3 w-3 rounded-sm" style={{ background: STATUS_COLOR.SOLD }} /> Sold</span>
         <span className="flex items-center gap-1.5"><i className="inline-block h-3 w-3 rounded-sm" style={{ background: KIND_COLOR.ROAD }} /> Road</span>
         <span className="flex items-center gap-1.5"><i className="inline-block h-3 w-3 rounded-sm" style={{ background: KIND_COLOR.DAM }} /> Dam</span>
+        <span className="flex items-center gap-1.5"><i className="inline-block h-3 w-3 rounded-sm border border-dashed border-slate-600 bg-slate-400/40" /> Not placed yet</span>
         <span className="ml-auto text-gray-500">
           {mode === "PLOTS"
             ? "Click an erf for details · shift-click to multi-select · Edit then drag a corner node to reshape."
