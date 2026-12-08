@@ -9,6 +9,7 @@ import { useFetch, PageHeader, LoadingBlock, ErrorBlock, ConfirmButton, Pager } 
 import { usePermissions, ReadOnlyNote } from "@/components/ws/permissions";
 import { Modal, Field, StatusPill, Alert } from "@/components/ui";
 import PasswordConfirmModal from "@/components/ws/PasswordConfirmModal";
+import DemoMemberPanel from "@/components/ws/DemoMemberPanel";
 import MemberChangeRequests from "@/components/ws/MemberChangeRequests";
 import { zar } from "@/lib/format";
 import { REFUND_PAID_BY_OPTIONS, REFUND_PROOF_ACCEPT, MAX_REFUND_PROOF_BYTES } from "@/lib/member-refund-proofs";
@@ -175,11 +176,12 @@ function MembersInner() {
             : `${total} active members · search, filter, add, and manage plot holders`)
           : `${total} members · contact details and plot numbers only`}
         actions={
-          canManage
-            ? (view === "archived"
+          <>
+            {canManage && (view === "archived"
               ? <button className="btn-primary btn-sm" onClick={() => openAdd("archived")}>+ Add Archived Member</button>
-              : <button className="btn-primary btn-sm" onClick={() => openAdd("active")}>+ Add Member</button>)
-            : null
+              : <button className="btn-primary btn-sm" onClick={() => openAdd("active")}>+ Add Member</button>)}
+            <DemoMemberPanel />
+          </>
         }
       />
 

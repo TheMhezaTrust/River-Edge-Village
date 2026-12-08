@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { guard } from "@/lib/auth";
 import { ok } from "@/lib/api";
 import { memberPrice } from "@/lib/member-totals";
+import { NOT_DEMO_MEMBER } from "@/lib/demo";
 import { ensureMemberRecordColumns } from "@/lib/provision";
 import { parseCappedPagination, paged } from "@/lib/diode";
 
@@ -26,7 +27,11 @@ export async function GET(req) {
   // Deliberately no isArchived filter: an archived member who still owes money is
   // still part of the Trust's outstanding figure, and dropping them here would
   // quietly understate it. The Members module is where archiving hides a record.
-  const where = {};
+  //
+  // The demonstration member is the one exclusion: their payment is a training record
+  // that was never posted to the books, and the cards below are Trust-wide figures
+  // (lib/demo.js). Their own profile and portal still show it.
+  const where = { ...NOT_DEMO_MEMBER };
   if (q) where.OR = [{ fullName: { contains: q } }, { email: { contains: q } }, { phone: { contains: q } }];
 
   // Only the numbers the totals need, so the Trust-wide sum is not built out of a

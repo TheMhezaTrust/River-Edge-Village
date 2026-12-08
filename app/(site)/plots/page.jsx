@@ -4,6 +4,7 @@ import PlotsBrowser from "@/components/site/PlotsBrowser";
 import { sortPlotsByNumber } from "@/lib/plan-layout";
 import { redirect, notFound } from "next/navigation";
 import { getAnySession, isStaffAdmin } from "@/lib/auth";
+import { NOT_DEMO_PLOT } from "@/lib/demo";
 import Link from "next/link";
 
 export const metadata = {
@@ -18,7 +19,8 @@ export default async function PlotsPage() {
   if (!isStaffAdmin(session)) notFound();
   const project = await prisma.project.findUnique({ where: { slug: "river-edge" } });
   const plots = sortPlotsByNumber(await prisma.plot.findMany({
-    where: { projectId: project.id },
+    // The demonstration erf is a training record, not part of the surveyed township.
+    where: { projectId: project.id, ...NOT_DEMO_PLOT },
     select: { id: true, number: true, sizeSqm: true, price: true, status: true, block: true, x: true, y: true },
   }));
 

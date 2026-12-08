@@ -2,13 +2,17 @@ import { prisma } from "@/lib/prisma";
 import { guard, audit } from "@/lib/auth";
 import { ok, bad, created } from "@/lib/api";
 import { PLAN_W, PLAN_H, comparePlotNumbers } from "@/lib/plan-layout";
+import { NOT_DEMO_PLOT } from "@/lib/demo";
 import { ensurePlotCertificateColumn, ensureMemberRecordColumns } from "@/lib/provision";
 
 export async function GET(req) {
   const { error } = await guard("plots:view");
   if (error) return error;
   const sp = req.nextUrl.searchParams;
-  const where = {};
+  // The demonstration erf is not part of the surveyed township, so it stays out of the
+  // list, the counts and the layout map. The demo member's own portal still shows it —
+  // that is what it is there for (lib/demo.js).
+  const where = { ...NOT_DEMO_PLOT };
   if (sp.get("status")) where.status = sp.get("status");
   if (sp.get("block")) where.block = sp.get("block");
   if (sp.get("q")) where.number = { contains: sp.get("q") };

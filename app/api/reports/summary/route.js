@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { guard } from "@/lib/auth";
 import { ok } from "@/lib/api";
 import { memberPrice } from "@/lib/member-totals";
+import { NOT_DEMO_MEMBER, NOT_DEMO_PLOT, NOT_DEMO_PAYMENT } from "@/lib/demo";
 import { ensureMemberRecordColumns, ensureInquirySla } from "@/lib/provision";
 
 export async function GET() {
@@ -12,13 +13,17 @@ export async function GET() {
   // column of each, so the DDL has to have run before the first one fires.
   // Inquiry gained SLA columns and a join table too, so provision those as well.
   await Promise.all([ensureMemberRecordColumns(), ensureInquirySla()]);
+  // The demonstration member and their erf are training records, not the Trust's, so
+  // they are out of every figure this report builds (lib/demo.js). Income and Expense
+  // need no exclusion: the demo payment is deliberately never posted, so there is no
+  // income row behind it to exclude.
   const [plots, members, inquiries, income, expenses, payments] = await Promise.all([
-    prisma.plot.findMany({ include: { payments: true } }),
-    prisma.member.findMany({ include: { payments: true, plots: true } }),
+    prisma.plot.findMany({ where: NOT_DEMO_PLOT, include: { payments: true } }),
+    prisma.member.findMany({ where: NOT_DEMO_MEMBER, include: { payments: true, plots: true } }),
     prisma.inquiry.findMany(),
     prisma.income.findMany(),
     prisma.expense.findMany(),
-    prisma.payment.findMany(),
+    prisma.payment.findMany({ where: NOT_DEMO_PAYMENT }),
   ]);
 
   const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;

@@ -6,6 +6,7 @@ import { StatusPill } from "@/components/ui";
 import InterestForm from "@/components/InterestForm";
 import { PLAN_W, PLAN_H } from "@/lib/plan-layout";
 import { getAnySession, isStaffAdmin } from "@/lib/auth";
+import { DEMO_PLOT_NUMBER, NOT_DEMO_PLOT } from "@/lib/demo";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +22,10 @@ export default async function PlotDetailPage({ params }) {
   if (!isStaffAdmin(session)) notFound();
   const { id } = await params;
   const plot = await prisma.plot.findUnique({ where: { id: Number(id) }, include: { project: true } });
-  if (!plot) notFound();
+  // The demonstration erf is not on the surveyed layout, so it has no page here either.
+  if (!plot || plot.number === DEMO_PLOT_NUMBER) notFound();
   const neighbours = await prisma.plot.findMany({
-    where: { projectId: plot.projectId },
+    where: { projectId: plot.projectId, ...NOT_DEMO_PLOT },
     select: { id: true, number: true, x: true, y: true },
   });
 

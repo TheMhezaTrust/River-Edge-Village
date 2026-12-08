@@ -3,6 +3,7 @@ import { getStaffSession, unauthorized } from "@/lib/auth";
 import { ok } from "@/lib/api";
 import { can } from "@/lib/roles";
 import { memberPrice } from "@/lib/member-totals";
+import { NOT_DEMO_MEMBER, NOT_DEMO_PLOT, NOT_DEMO_PAYMENT } from "@/lib/demo";
 import { ensureMemberRecordColumns, ensureAuditTrailColumns } from "@/lib/provision";
 
 export async function GET() {
@@ -21,14 +22,18 @@ export async function GET() {
   // activity query.
   await Promise.all([ensureMemberRecordColumns(), ensureAuditTrailColumns()]);
 
+  // The demonstration member and their erf are training records, not the Trust's, so
+  // every figure here is built without them (lib/demo.js). The Members module still
+  // lists the account — that is what it is for — which is why the roster count does
+  // not carry the same exclusion.
   const [
     totalPlots, available, reserved, sold,
     totalMembers, inquiries, tasks, notifications,
   ] = await Promise.all([
-    prisma.plot.count(),
-    prisma.plot.count({ where: { status: "AVAILABLE" } }),
-    prisma.plot.count({ where: { status: "RESERVED" } }),
-    prisma.plot.count({ where: { status: "SOLD" } }),
+    prisma.plot.count({ where: NOT_DEMO_PLOT }),
+    prisma.plot.count({ where: { status: "AVAILABLE", ...NOT_DEMO_PLOT } }),
+    prisma.plot.count({ where: { status: "RESERVED", ...NOT_DEMO_PLOT } }),
+    prisma.plot.count({ where: { status: "SOLD", ...NOT_DEMO_PLOT } }),
     prisma.member.count(),
     prisma.inquiry.count({ where: { status: "NEW" } }),
     prisma.task.findMany({ where: { OR: [{ assignedTo: user.id }, { assignedTo: null }] }, take: 5, orderBy: { dueDate: "asc" } }),
@@ -45,10 +50,11 @@ export async function GET() {
     const [incomeAgg, expenseAgg, payments] = await Promise.all([
       prisma.income.aggregate({ _sum: { amount: true } }),
       prisma.expense.aggregate({ _sum: { amount: true } }),
-      prisma.payment.findMany({ select: { amount: true, date: true }, orderBy: { date: "desc" }, take: 500 }),
+      prisma.payment.findMany({ where: NOT_DEMO_PAYMENT, select: { amount: true, date: true }, orderBy: { date: "desc" }, take: 500 }),
     ]);
 
     const membersWithBalance = await prisma.member.findMany({
+      where: NOT_DEMO_MEMBER,
       include: { payments: true, plots: true },
     });
     outstanding = membersWithBalance.reduce((s, m) => {
