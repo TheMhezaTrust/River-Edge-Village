@@ -44,8 +44,10 @@ export default function Navbar() {
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-gray-200">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex h-16 items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5" onClick={() => setOpen(false)}>
+        {/* shrink-0 on both ends plus a gap floor: without them the logo and the
+            sign-in cluster were squeezed until they touched the navigation at 1024px. */}
+        <div className="flex h-16 items-center justify-between gap-4 lg:gap-8">
+          <Link href="/" className="flex shrink-0 items-center gap-2.5" onClick={() => setOpen(false)}>
             <img src="/images/trust-logo.jpg" alt="The Mheza Trust logo" className="h-10 w-10 rounded-lg object-cover" width={40} height={40} />
             <span className="leading-tight">
               <span className="block font-bold text-forest-900 text-sm">The Mheza Trust</span>
@@ -53,13 +55,15 @@ export default function Navbar() {
             </span>
           </Link>
 
+          {/* px-2 until xl is the slack that pays for the gap above: at 1024px the row
+              is 945px wide and the three clusters need 972px at px-3. */}
           <nav className="hidden lg:flex items-center gap-1" aria-label="Main navigation">
             {LINKS.map(([href, label]) =>
               href === "/about" ? (
                 <div key={href} className="relative group">
                   <Link
                     href={href}
-                    className={`flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                    className={`flex items-center gap-1.5 rounded-md px-2 xl:px-3 py-2 text-sm font-medium transition-colors ${
                       isActive(href) ? "text-forest-800 bg-forest-50" : "text-gray-600 hover:text-forest-800 hover:bg-forest-50"
                     }`}
                   >
@@ -90,7 +94,7 @@ export default function Navbar() {
                 <Link
                   key={href}
                   href={href}
-                  className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                  className={`rounded-md px-2 xl:px-3 py-2 text-sm font-medium transition-colors ${
                     isActive(href) ? "text-forest-800 bg-forest-50" : "text-gray-600 hover:text-forest-800 hover:bg-forest-50"
                   }`}
                 >
@@ -100,7 +104,7 @@ export default function Navbar() {
             )}
           </nav>
 
-          <div className="hidden lg:flex items-center gap-2">
+          <div className="hidden shrink-0 lg:flex items-center gap-2">
             <StaffLoginLink className="flex items-center rounded-md p-0.5 transition-opacity hover:opacity-70" />
             <Link href="/portal" className="btn-primary btn-sm">Member Login</Link>
           </div>
