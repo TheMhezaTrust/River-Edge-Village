@@ -51,7 +51,7 @@ The **Trust Info** page lists the Trust registration number (IT000099/2024(E)), 
 ## Part B: Workstation Users (Staff)
 
 ### Signing in
-- URL: `/login` and choose **Administrator / Staff** (or go directly to `/workstation`) — authorized personnel only. All actions are recorded in the audit log.
+- URL: `/login` and use the **Staff Login** card (or go directly to `/workstation`) — authorized personnel only. All actions are recorded in the audit log.
 - Use your work email and password. After 12 hours your session expires.
 - **Forgot password?** below the password field opens the self-service recovery flow. It only works for the staff account that has recovery questions on file; everyone else must ask an Administrator to reset their password in Settings → Users.
 - **Every role can open and read every module.** What differs is what you can *change*: action buttons are hidden automatically when your role cannot edit that area.

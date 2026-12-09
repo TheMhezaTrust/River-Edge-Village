@@ -1,45 +1,49 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api-client";
 import { Alert, Field } from "@/components/ui";
+import ForgotPassword from "@/components/portal/ForgotPassword";
 import { TRUST } from "@/lib/contact";
 
-const TABS = [
-  ["member", "Member", "Your plot, payments and documents"],
-  ["staff", "Administrator / Staff", "Enterprise Workstation"],
-];
+// Two cards rather than one card with tabs. Tabs put both audiences on the same form,
+// so a member could submit their details to the staff endpoint without noticing, and
+// the internal system's name sat in public view as a tab subtitle. Each card owns its
+// own fields, its own submit and its own error, and neither links to the other.
+export default function LoginChooser() {
+  return (
+    <div className="mx-auto max-w-5xl">
+      <h1 className="text-2xl font-bold text-forest-900 text-center mb-10">Sign In</h1>
 
-export default function LoginChooser({ initialTab = "member" }) {
+      <div className="grid gap-8 lg:grid-cols-2 lg:gap-14">
+        <MemberLoginCard />
+        {/* Only there once the cards stack: on desktop it is display:none, which also
+            keeps it out of the grid so the two cards sit in the two columns. */}
+        <div aria-hidden className="h-px bg-gray-300 lg:hidden" />
+        <StaffLoginCard />
+      </div>
+    </div>
+  );
+}
+
+function MemberLoginCard() {
   const router = useRouter();
-  const [tab, setTab] = useState(initialTab === "staff" ? "staff" : "member");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
-
-  const isStaff = tab === "staff";
-
-  function switchTab(next) {
-    setTab(next);
-    setError(null);
-    setPassword("");
-  }
+  const [resetOpen, setResetOpen] = useState(false);
 
   async function onSubmit(e) {
     e.preventDefault();
     setLoading(true);
     setError(null);
     try {
-      if (isStaff) {
-        await api.post("/api/auth/login", { email, password });
-        router.push("/workstation");
-      } else {
-        const res = await api.post("/api/portal/login", { email, password });
-        router.push(res.mustChangePassword ? "/portal/password" : "/portal/dashboard");
-      }
+      const res = await api.post("/api/portal/login", { email, password });
+      // The office may have issued a temporary password, which has to be replaced
+      // before anything else in the portal can be seen.
+      router.push(res.mustChangePassword ? "/portal/password" : "/portal/dashboard");
       router.refresh();
     } catch (err) {
       setError(err.message);
@@ -48,72 +52,80 @@ export default function LoginChooser({ initialTab = "member" }) {
   }
 
   return (
-    <div className="card p-8 max-w-lg mx-auto">
-      <h1 className="text-2xl font-bold text-forest-900">Sign In</h1>
-      <p className="text-sm text-gray-500 mt-1 mb-6">Choose how you are signing in.</p>
+    <section className="card p-8" aria-labelledby="member-login-heading">
+      <h2 id="member-login-heading" className="text-xl font-bold text-forest-900">Member Login</h2>
 
-      <div className="grid grid-cols-2 gap-2 rounded-xl bg-gray-100 p-1.5 mb-6" role="tablist" aria-label="Sign in as">
-        {TABS.map(([value, label, sub]) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={tab === value}
-            onClick={() => switchTab(value)}
-            className={`rounded-lg px-3 py-2.5 text-left transition-colors cursor-pointer ${
-              tab === value ? "bg-white shadow-sm text-forest-900" : "text-gray-500 hover:text-gray-700"
-            }`}
-          >
-            <span className="block text-sm font-semibold">{label}</span>
-            <span className="block text-xs mt-0.5 opacity-75">{sub}</span>
-          </button>
-        ))}
-      </div>
+      {error && <div className="mt-6"><Alert type="error">{error}</Alert></div>}
 
-      {error && <div className="mb-4"><Alert type="error">{error}</Alert></div>}
-
-      <form onSubmit={onSubmit} className="space-y-4" autoComplete="off">
-        <Field label={isStaff ? "Work Email" : "Email Address"} required>
-          <input
-            className="input"
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="off"
-          />
+      <form onSubmit={onSubmit} className="mt-6 space-y-4" autoComplete="off">
+        <Field label="Email Address" required>
+          <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
         </Field>
         <Field label="Password" required>
-          <input
-            className="input"
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="new-password"
-          />
+          <input className="input" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         </Field>
+        <div className="flex justify-end text-sm">
+          <button type="button" className="text-forest-700 hover:underline cursor-pointer" onClick={() => setResetOpen((s) => !s)}>
+            Forgot password?
+          </button>
+        </div>
         <button type="submit" className="btn-primary w-full" disabled={loading}>
-          {loading ? "Signing in…" : isStaff ? "Sign In to Workstation" : "Sign In to Member Portal"}
+          {loading ? "Signing in…" : "Sign In"}
         </button>
       </form>
 
-      {isStaff ? (
-        <div className="mt-6 rounded-lg bg-earth-50 border border-earth-200 p-3 text-xs text-gray-600">
-          Staff accounts are issued by the administrator. Contact the administrator if you need access or a password reset.
-        </div>
-      ) : (
-        <div className="mt-6 space-y-3">
-          <p className="text-center text-sm text-gray-600">
-            Member accounts are created by the Trust office. Email{" "}
-            <a href={`mailto:${TRUST.email}`} className="text-forest-700 font-semibold hover:underline">{TRUST.email}</a> to be set up.
-          </p>
-          <div className="rounded-lg bg-blue-50 border border-blue-100 p-3 text-xs text-blue-800">
-            Forgot your password? Use “Forgot password?” on the{" "}
-            <Link href="/portal" className="underline font-semibold">Member Login</Link> page to get a reset link by email.
-          </div>
-        </div>
-      )}
-    </div>
+      {resetOpen && <ForgotPassword onClose={() => setResetOpen(false)} defaultEmail={email} />}
+
+      <p className="mt-6 text-center text-sm text-gray-600">
+        Member accounts are created by the Trust office. Email{" "}
+        <a href={`mailto:${TRUST.email}`} className="text-forest-700 font-semibold hover:underline">{TRUST.email}</a> to be set up.
+      </p>
+    </section>
+  );
+}
+
+function StaffLoginCard() {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      await api.post("/api/auth/login", { email, password });
+      router.push("/workstation");
+      router.refresh();
+    } catch (err) {
+      setError(err.message);
+      setLoading(false);
+    }
+  }
+
+  return (
+    <section className="card p-8" aria-labelledby="staff-login-heading">
+      <h2 id="staff-login-heading" className="text-xl font-bold text-forest-900">Staff Login</h2>
+
+      {error && <div className="mt-6"><Alert type="error">{error}</Alert></div>}
+
+      <form onSubmit={onSubmit} className="mt-6 space-y-4" autoComplete="off">
+        <Field label="Work Email" required>
+          <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
+        </Field>
+        <Field label="Password" required>
+          <input className="input" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+        </Field>
+        <button type="submit" className="btn-primary w-full" disabled={loading}>
+          {loading ? "Signing in…" : "Sign In to Workstation"}
+        </button>
+      </form>
+
+      <div className="mt-6 rounded-lg bg-earth-50 border border-earth-200 p-3 text-xs text-gray-600">
+        Staff accounts are issued by the administrator. Contact the administrator if you need access or a password reset.
+      </div>
+    </section>
   );
 }
