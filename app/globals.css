@@ -200,3 +200,31 @@ body {
    (Mark as Contacted or a delivered in-app reply), red while it is still waiting. */
 .pill-replied { background: #d8f3dc; color: #1b4332; }
 .pill-awaiting_reply { background: #fee2e2; color: #b91c1c; }
+
+/* Boardroom entrance: the nudge a chair gives when it is not the right one, and
+   the fade that brings the sign-in form in after the boardroom has faded out. */
+@keyframes boardroom-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-3px); }
+  40% { transform: translateX(3px); }
+  60% { transform: translateX(-2px); }
+  80% { transform: translateX(2px); }
+}
+.boardroom-shake {
+  animation: boardroom-shake 0.45s ease-in-out;
+}
+
+@keyframes boardroom-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.boardroom-fade-in {
+  animation: boardroom-fade-in 0.5s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boardroom-shake,
+  .boardroom-fade-in {
+    animation: none;
+  }
+}

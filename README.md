@@ -42,7 +42,7 @@ npm run dev            # http://localhost:3000
 
 ### Signing in
 
-The public site has a single sign-in entry point at **`http://localhost:3000/login`**, which shows two separate cards — **Member Login** (member portal) and **Staff Login** (Enterprise Workstation) — side by side on desktop and stacked with a dividing rule on mobile. Nothing links one card to the other, and each has its own fields, submit button and error. The direct URLs `/portal` and `/workstation/login` still work and redirect signed-in users to their dashboard.
+The public site has a single sign-in entry point at **`http://localhost:3000/login`**, for the **member portal** only — the "Member Login" button in the navigation goes there and nowhere else. Staff sign in at **`http://localhost:3000/workstation/login`**; that page is not linked from the public site. `/portal` still works for members and every entry point redirects signed-in users to their dashboard.
 
 ### Staff accounts
 

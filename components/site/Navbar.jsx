@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import BoardroomAccess from "@/components/site/BoardroomAccess";
 
 const LINKS = [
   ["/", "Home"],
@@ -18,42 +19,34 @@ const LINKS = [
 const ABOUT_SUB = [["/about/how-projects-work", "How Our Projects Work"]];
 const ABOUT_CHILDREN = [["/about", "About Us Overview"], ...ABOUT_SUB];
 
-// The staff entrance is deliberately unlabelled: a small logo mark that blends
-// into the bar instead of a "Staff Login" button. Only aria-label announces it,
-// per the security-through-obscurity requirement — no title tooltip, no text.
-function StaffLoginLink({ className, onClick }) {
-  return (
-    <Link
-      href="/login?to=staff"
-      aria-label="Staff Login"
-      className={className}
-      onClick={onClick}
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/images/trust-logo.jpg" alt="" aria-hidden className="h-9 w-9 rounded-md object-cover ring-1 ring-gray-200" width={36} height={36} />
-    </Link>
-  );
-}
-
 export default function Navbar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [boardroom, setBoardroom] = useState(false);
 
   const isActive = (href) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
   return (
+    <>
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-gray-200">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* shrink-0 on both ends plus a gap floor: without them the logo and the
             sign-in cluster were squeezed until they touched the navigation at 1024px. */}
         <div className="flex h-16 items-center justify-between gap-4 lg:gap-8">
-          <Link href="/" className="flex shrink-0 items-center gap-2.5" onClick={() => setOpen(false)}>
+          {/* The logo no longer goes home — it opens the boardroom instead. Home is
+              still one click away in the navigation, and in the drawer on mobile. */}
+          <button
+            type="button"
+            onClick={() => { setOpen(false); setBoardroom(true); }}
+            aria-haspopup="dialog"
+            className="flex shrink-0 items-center gap-2.5 text-left cursor-pointer"
+          >
             <img src="/images/trust-logo.jpg" alt="The Mheza Trust logo" className="h-10 w-10 rounded-lg object-cover" width={40} height={40} />
             <span className="leading-tight">
               <span className="block font-bold text-forest-900 text-sm">The Mheza Trust</span>
               <span className="block text-[11px] text-earth-500 font-medium">Land held in trust for communities</span>
             </span>
-          </Link>
+          </button>
 
           {/* px-2 until xl is the slack that pays for the gap above: at 1024px the row
               is 945px wide and the three clusters need 972px at px-3. */}
@@ -104,9 +97,8 @@ export default function Navbar() {
             )}
           </nav>
 
-          <div className="hidden shrink-0 lg:flex items-center gap-2">
-            <StaffLoginLink className="flex items-center rounded-md p-0.5 transition-opacity hover:opacity-70" />
-            <Link href="/portal" className="btn-primary btn-sm">Member Login</Link>
+          <div className="hidden shrink-0 lg:flex items-center">
+            <Link href="/login" className="btn-primary btn-sm">Member Login</Link>
           </div>
 
           <button
@@ -151,12 +143,18 @@ export default function Navbar() {
               )}
             </div>
           ))}
-          <div className="pt-2 flex flex-col gap-2 border-t border-gray-100 mt-2">
-            <Link href="/portal" onClick={() => setOpen(false)} className="btn-primary btn-sm">Member Login</Link>
-            <StaffLoginLink className="self-start rounded-md p-0.5 transition-opacity hover:opacity-70" onClick={() => setOpen(false)} />
+          <div className="pt-2 border-t border-gray-100 mt-2">
+            <Link href="/login" onClick={() => setOpen(false)} className="btn-primary btn-sm">Member Login</Link>
           </div>
         </nav>
       )}
+
     </header>
+
+    {/* Outside the header, whose backdrop-blur makes it the containing block for
+        fixed descendants — rendered inside, the boardroom is clipped to the 64px
+        header strip instead of covering the viewport. */}
+    <BoardroomAccess open={boardroom} onClose={() => setBoardroom(false)} />
+    </>
   );
 }

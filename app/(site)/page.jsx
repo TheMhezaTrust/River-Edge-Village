@@ -299,9 +299,6 @@ export default async function HomePage() {
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Link href="/contact#contact-form" className="btn-primary px-7 py-3.5">Contact The Trust</Link>
           </div>
-          <p className="mt-6 text-sm text-gray-600">
-            Already a member or staff? <Link href="/login" className="underline font-semibold text-forest-700">Log in here</Link>.
-          </p>
         </div>
       </section>
     </>
