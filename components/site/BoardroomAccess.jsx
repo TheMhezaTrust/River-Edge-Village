@@ -76,6 +76,13 @@ export default function BoardroomAccess({ open, onClose }) {
     shakeTimer.current = setTimeout(() => setShaking(null), 450);
   }
 
+  // The decoy: the table is the obvious thing to click and it only ever leaves.
+  function goHome() {
+    if (fading || revealed) return;
+    onClose();
+    router.push("/");
+  }
+
   async function onSubmit(e) {
     e.preventDefault();
     setLoading(true);
@@ -133,11 +140,32 @@ export default function BoardroomAccess({ open, onClose }) {
           </form>
         </div>
       ) : (
-        <div className={`w-full max-w-xl transition-opacity duration-700 ${fading ? "opacity-0" : "opacity-100"}`}>
+        <div className={`w-full max-w-xl transition-opacity duration-700 ${fading ? "pointer-events-none opacity-0" : "opacity-100"}`}>
           <svg viewBox="0 0 420 360" className="h-auto w-full" role="group" aria-label="Boardroom table with nine chairs">
             <rect x="18" y="12" width="384" height="336" rx="48" className="fill-forest-800" fillOpacity="0.35" />
-            <rect x="130" y="95" width="160" height="170" rx="42" className="fill-earth-700 stroke-earth-600" strokeWidth="2" />
-            <rect x="144" y="109" width="132" height="142" rx="30" className="fill-none stroke-earth-500" strokeOpacity="0.35" strokeWidth="1.5" />
+
+            {/* The table is the decoy. It is the biggest, brightest, most obviously
+                clickable thing on the screen, and all it does is leave — so anyone
+                who opened the logo expecting the homepage clicks this and lands
+                there, never suspecting the chairs. */}
+            <g
+              className="boardroom-table cursor-pointer outline-none"
+              role="button"
+              tabIndex={0}
+              aria-label="Go to the home page"
+              onClick={goHome}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  goHome();
+                }
+              }}
+            >
+              <rect x="130" y="95" width="160" height="170" rx="42" className="fill-earth-700 stroke-earth-600" strokeWidth="2" />
+              <rect x="144" y="109" width="132" height="142" rx="30" className="fill-none stroke-earth-500" strokeOpacity="0.35" strokeWidth="1.5" />
+              <House />
+            </g>
+
             {CHAIRS.map((chair) => (
               <Chair key={chair.n} {...chair} shaking={shaking === chair.n} onPick={pick} />
             ))}
@@ -145,6 +173,22 @@ export default function BoardroomAccess({ open, onClose }) {
         </div>
       )}
     </div>
+  );
+}
+
+// The decoy, drawn last so it sits on top of the table: a warm little house that
+// lifts and glows on hover, which is exactly what makes people reach for it.
+function House() {
+  return (
+    <g className="boardroom-house" aria-hidden>
+      <rect x="234" y="140" width="12" height="24" rx="2" className="fill-earth-500 stroke-earth-600" strokeWidth="1.5" />
+      <path d="M210 136 L262 180 L158 180 Z" className="fill-sunset-500 stroke-sunset-600" strokeWidth="2.5" strokeLinejoin="round" />
+      <rect x="174" y="180" width="72" height="46" rx="3" className="fill-cream stroke-earth-300" strokeWidth="2" />
+      <rect x="183" y="189" width="17" height="15" rx="2" className="fill-sunset-400 stroke-earth-300" strokeWidth="1.5" />
+      <rect x="220" y="189" width="17" height="15" rx="2" className="fill-sunset-400 stroke-earth-300" strokeWidth="1.5" />
+      <path d="M200 226 v-19 a10 10 0 0 1 20 0 v19 z" className="fill-earth-600 stroke-earth-700" strokeWidth="1.5" />
+      <circle cx="215.5" cy="216" r="1.9" className="fill-earth-200" />
+    </g>
   );
 }
 

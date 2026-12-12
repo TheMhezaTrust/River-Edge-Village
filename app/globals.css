@@ -222,9 +222,26 @@ body {
   animation: boardroom-fade-in 0.5s ease-out both;
 }
 
+/* The house has to read as the most clickable thing on the table, so hovering
+   anywhere on the table lifts it and warms it. fill-box is what makes the scale
+   happen around the house itself rather than around the SVG's origin. */
+.boardroom-house {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.25s ease, filter 0.25s ease;
+}
+.boardroom-table:hover .boardroom-house,
+.boardroom-table:focus-visible .boardroom-house {
+  transform: scale(1.07);
+  filter: drop-shadow(0 0 9px rgba(244, 162, 97, 0.55));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .boardroom-shake,
   .boardroom-fade-in {
     animation: none;
+  }
+  .boardroom-house {
+    transition: none;
   }
 }
