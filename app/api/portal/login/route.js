@@ -28,9 +28,23 @@ export async function POST(req) {
       await logFailedLogin({ scope: "portal", identifier: address, ipAddress: ip, reason });
       return bad("Invalid email or password", 401);
     }
-    if (!member.isActive) {
-      await logFailedLogin({ scope: "portal", identifier: address, ipAddress: ip, reason: "inactive-account" });
-      return bad("This member account is inactive. Please contact the Trust office.", 403);
+    // Archiving only writes isArchived — it leaves isActive alone — so a withdrawn
+    // member has to be refused on that flag as well as on this one. Checked after the
+    // password, so the reply cannot be used to find out which accounts exist.
+    if (member.isArchived || !member.isActive) {
+      const archived = Boolean(member.isArchived);
+      await logFailedLogin({
+        scope: "portal",
+        identifier: address,
+        ipAddress: ip,
+        reason: archived ? "archived-account" : "inactive-account",
+      });
+      return bad(
+        archived
+          ? "This member account has been closed. Please contact the Trust office."
+          : "This member account is inactive. Please contact the Trust office.",
+        403,
+      );
     }
 
     await startPortalSession(member);

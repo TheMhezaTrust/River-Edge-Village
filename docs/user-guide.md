@@ -87,6 +87,7 @@ The list is **paged at 50 members per screen**, with Prev / Next under the table
 
 - **Members** — search/filter all members; add a member with full personal, plot and payment-plan details; open a member for their complete record.
 - On a member's page: record payments (auto-creates an income entry and notifies the team), edit details, file their signed documents (below), beneficiaries and notes.
+- **Archive / Restore** (in the member list) is for somebody who has withdrawn and been refunded. Archiving moves them to the **Archived** tab, keeps their record on file and **ends their portal access straight away**: they cannot sign in, a portal session already open stops working, a sign-in link emailed earlier no longer works, and the office cannot issue them a new link or temporary password until they are restored. Nothing is deleted.
 - **Member Contracts** — the signed and stamped paperwork the office issues to this member, above all the **Acknowledgement of Payment and Plot Allocation**.
   - **Upload PDF** asks for a title, a category and the scan. Give it a title the member will recognise, and add the plot number where a member holds more than one erf (for example *Acknowledgement of Payment and Plot Allocation — Plot 45*).
   - You re-enter your password, then the file travels from your browser straight into the Trust's private Vercel Blob storage — PDF only, up to 25 MB, with a progress bar. It appears in the member's portal under **My Documents** the moment the upload finishes.

@@ -267,7 +267,7 @@ function MembersInner() {
                       <ConfirmButton
                         label="Archive"
                         className="btn-ghost btn-sm text-amber-600"
-                        confirmText={`Archive ${m.fullName}? They will be hidden from the active list and moved to Archived Members. Nothing is deleted.`}
+                        confirmText={`Archive ${m.fullName}? They will be hidden from the active list, moved to Archived Members and signed out of the member portal — they cannot sign in again until you restore them. Nothing is deleted.`}
                         onConfirm={() => setArchived(m.id, true)}
                       />
                       <ConfirmButton

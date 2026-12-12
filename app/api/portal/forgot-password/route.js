@@ -24,7 +24,7 @@ export async function POST(req) {
   const perAddress = rateLimit(`portal-forgot:${email}`, { limit: 3, windowMs: 60 * 60_000 });
   if (perAddress.allowed && emailConfigured()) {
     const member = await prisma.member.findFirst({
-      where: { email, isActive: true },
+      where: { email, isActive: true, isArchived: false },
       select: { id: true, fullName: true, email: true, isActive: true },
     });
     if (member) {

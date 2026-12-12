@@ -13,9 +13,11 @@ export async function POST() {
   await ensureMemberAccessTables();
   const member = await prisma.member.findUnique({
     where: { id: session.id },
-    select: { id: true, fullName: true, email: true, isActive: true, mustChangePassword: true },
+    select: { id: true, fullName: true, email: true, isActive: true, isArchived: true, mustChangePassword: true },
   });
-  if (!member || !member.isActive) return unauthorized();
+  // Without this the heartbeat would keep re-issuing a token for a member who was
+  // archived while signed in, and the 15-minute window would never close.
+  if (!member || !member.isActive || member.isArchived) return unauthorized();
   await startPortalSession(member);
   return ok({ mustChangePassword: member.mustChangePassword });
 }

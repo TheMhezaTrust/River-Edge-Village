@@ -19,10 +19,15 @@ export async function POST(req, { params }) {
 
   const member = await prisma.member.findUnique({
     where: { id: Number(id) },
-    select: { id: true, fullName: true, isActive: true },
+    select: { id: true, fullName: true, isActive: true, isArchived: true },
   });
   if (!member) return bad("Member not found", 404);
-  if (!member.isActive) return bad("This member account is inactive, so portal access cannot be issued");
+  // Archiving does not touch isActive, so both flags have to be read: issuing a
+  // password to a withdrawn member would only hand the office a credential that
+  // the login route now refuses.
+  if (!member.isActive || member.isArchived) {
+    return bad("This member account is inactive or archived, so portal access cannot be issued");
+  }
 
   const tempPassword = generateTempPassword();
   await ensureMemberAccessTables();

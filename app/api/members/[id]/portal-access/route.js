@@ -22,10 +22,14 @@ export async function POST(req, { params }) {
   const purpose = b.purpose === "RESET" ? "RESET" : "ACTIVATE";
   const member = await prisma.member.findUnique({
     where: { id: Number(id) },
-    select: { id: true, fullName: true, email: true, isActive: true },
+    select: { id: true, fullName: true, email: true, isActive: true, isArchived: true },
   });
   if (!member) return bad("Member not found", 404);
-  if (!member.isActive) return bad("This member account is inactive, so portal access cannot be issued");
+  // Archiving does not touch isActive, so both flags have to be read: a link sent
+  // to a withdrawn member signs them in through a path the login route now refuses.
+  if (!member.isActive || member.isArchived) {
+    return bad("This member account is inactive or archived, so portal access cannot be issued");
+  }
   if (!EMAIL_RE.test(member.email || "")) {
     return bad("This member has no valid email address, so a link cannot be sent. Set a temporary password instead.");
   }
